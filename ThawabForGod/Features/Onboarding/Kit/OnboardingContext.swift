@@ -16,30 +16,10 @@ protocol OnboardingFlowPage: Identifiable {
     /// `nil` when the device frame has nothing to show for this page; the frame draws its empty
     /// screen rather than a placeholder image.
     var screenshot: Image? { get }
-    var zoom: OnboardingZoom { get }
+    /// Where the camera looks on this page's screen.
+    var focus: OnboardingFocus { get }
     /// Which segment of the phase rail this page fills. `nil` for Welcome and Ready.
     var phase: OnboardingPhase? { get }
-}
-
-/// How the device mockup zooms in on a page. Replaced by the camera's `OnboardingFocus` in O2.
-///
-/// `anchor` is in unit coordinates of the screen. Values slightly outside 0...1 are allowed on
-/// iPhone and Mac, where the whole device scales, to push it away from the window's edge; the
-/// iPad zooms *inside* the screen and clamps.
-nonisolated struct OnboardingZoom: Equatable, Sendable {
-    var scale: CGFloat
-    var anchor: UnitPoint
-
-    init(scale: CGFloat, anchor: UnitPoint = .center) {
-        self.scale = max(scale, 1)
-        self.anchor = anchor
-    }
-
-    static let none = OnboardingZoom(scale: 1)
-
-    var clampedAnchor: UnitPoint {
-        UnitPoint(x: min(max(anchor.x, 0), 1), y: min(max(anchor.y, 0), 1))
-    }
 }
 
 /// How a flow ended.
@@ -72,8 +52,10 @@ struct OnboardingContext<Page: OnboardingFlowPage> {
     /// On the first page Back becomes Close, which only exists when dismissing is allowed.
     var showsBackButton: Bool { !isFirst || configuration.allowsDismiss }
     var showsSkipButton: Bool { configuration.allowsSkip && !isLast }
-    /// The zoom is decorative, so Reduce Motion drops it.
-    var zoom: OnboardingZoom { reduceMotion ? .none : page.zoom }
+    /// What the camera is framing right now: the current stop of the page's camera path, which
+    /// `OnboardingFlow` advances. The camera is decorative, so under Reduce Motion it is always
+    /// the whole screen — no zoom, no spotlight.
+    let shot: OnboardingCameraShot
     /// How full each phase's segment of the rail is. Empty when no page names a phase.
     var phaseProgress: [OnboardingPhase: Double] {
         OnboardingPhase.progress(phases: pages.map(\.phase), at: index)

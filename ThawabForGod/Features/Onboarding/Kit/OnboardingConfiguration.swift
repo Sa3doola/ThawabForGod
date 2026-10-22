@@ -39,6 +39,9 @@ nonisolated struct OnboardingConfiguration: Sendable {
     /// The device zoom. Slightly slower than `animation`, so the zoom settles just after the page
     /// has slid in — which reads as a camera move rather than a jump.
     var zoomAnimation: Animation = .smooth(duration: 0.9, extraBounce: 0.04)
+    /// The furthest the camera moves in, however small the rectangle it is asked to fit. Past
+    /// about three times a screenshot's pixels run out and it reads as blurred.
+    var maxZoomScale: Double = 3
 
     // MARK: Device mockups
 

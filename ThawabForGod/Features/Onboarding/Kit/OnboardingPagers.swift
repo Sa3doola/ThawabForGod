@@ -8,8 +8,8 @@ import SwiftUI
 // MARK: - Screenshots
 
 /// Every page's screenshot side by side inside the clipped screen; the active one slides in.
-/// With `zoomsInside` (the iPad layout) the active screenshot zooms within the screen instead of
-/// the whole device scaling.
+/// The active screenshot carries the page's spotlight. With `zoomsInside` (the iPad layout) the
+/// camera also moves it within the screen; otherwise the layout moves the whole device.
 ///
 /// **The slide already follows the reading direction (K6, checked rather than assumed).** The
 /// plan expected `offset(x:)` to need its sign flipped in Arabic. It does not: SwiftUI mirrors a
@@ -28,13 +28,16 @@ struct OnboardingScreenshotPager<Page: OnboardingFlowPage>: View {
             let size = proxy.size
             ZStack {
                 ForEach(Array(context.pages.enumerated()), id: \.element.id) { position, page in
-                    let zoom = position == context.index && zoomsInside ? context.zoom : .none
+                    let shot = position == context.index ? context.shot : .whole
 
                     screen(for: page)
                         .frame(width: size.width, height: size.height)
-                        .animation(context.zoomAnimation) {
-                            $0.scaleEffect(zoom.scale, anchor: zoom.clampedAnchor)
-                        }
+                        .onboardingSpotlight(shot, reduceMotion: context.reduceMotion)
+                        .onboardingCamera(
+                            zoomsInside ? shot : .whole,
+                            maxScale: context.configuration.maxZoomScale,
+                            animation: context.zoomAnimation
+                        )
                         .clipped()
                         .offset(x: CGFloat(position - context.index) * (size.width + spacing))
                 }

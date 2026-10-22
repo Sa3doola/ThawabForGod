@@ -47,7 +47,7 @@ struct OnboardingPhoneLayout<Page: OnboardingFlowPage>: View {
         }
         .compositingGroup()
         .appElevation(.popover)
-        .onboardingDeviceZoom(context)
+        .onboardingCamera(context)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

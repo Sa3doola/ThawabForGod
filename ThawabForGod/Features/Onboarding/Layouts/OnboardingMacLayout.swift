@@ -20,11 +20,13 @@ struct OnboardingMacLayout<Page: OnboardingFlowPage>: View {
     var body: some View {
         OnboardingFlow(pages: pages, index: $index, onFinish: onFinish) { context in
             VStack(spacing: 0) {
+                // The camera goes on the MacBook itself, before the frame and padding: its
+                // rectangles are in the screen's units, so the view it moves must be the screen.
                 macBook(context)
+                    .compositingGroup()
+                    .onboardingCamera(context)
                     .frame(height: 290)
                     .padding(.top, 48)
-                    .compositingGroup()
-                    .onboardingDeviceZoom(context)
 
                 VStack(spacing: 20) {
                     OnboardingTextPager(
@@ -73,10 +75,12 @@ struct OnboardingMacLayout<Page: OnboardingFlowPage>: View {
             // than before it.
             ZStack {
                 ForEach(Array(context.pages.enumerated()), id: \.element.id) { position, page in
+                    let isActive = position == context.index
                     page.screenshot?
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                        .opacity(position == context.index ? 1 : 0)
+                        .onboardingSpotlight(isActive ? context.shot : .whole, reduceMotion: context.reduceMotion)
+                        .opacity(isActive ? 1 : 0)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
