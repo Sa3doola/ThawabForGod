@@ -32,6 +32,24 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        #if DEBUG
+        // `-onboardingFocusEditor <screenshot>`: a developer screen in place of the app, for
+        // tuning onboarding's camera targets. Compiled out of Release.
+        if let screenshot = OnboardingLaunchOptions.current.focusEditorScreenshot {
+            OnboardingFocusEditor(
+                screenshotName: screenshot,
+                device: OnboardingLaunchOptions.current.device ?? .current
+            )
+        } else {
+            destination
+        }
+        #else
+        destination
+        #endif
+    }
+
+    @ViewBuilder
+    private var destination: some View {
         switch container.router.destination {
         case .onboarding:
             OnboardingContainerView(
