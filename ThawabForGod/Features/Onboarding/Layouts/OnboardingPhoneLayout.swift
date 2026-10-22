@@ -1,0 +1,83 @@
+//
+//  OnboardingPhoneLayout.swift
+//  ThawabForGod
+//
+
+import SwiftUI
+
+/// The compact-width layout: a device mockup that zooms toward each feature, with the rail, the
+/// copy and the controls on a fading panel at the bottom.
+///
+/// Compact width, not "iPhone": an iPad in Slide Over lands here too, drawing an iPad mockup
+/// with the iPad's screenshots — `device` is whatever the content was captured on.
+struct OnboardingPhoneLayout<Page: OnboardingFlowPage>: View {
+    let pages: [Page]
+    let device: OnboardingDevice
+    @Binding var index: Int
+    let onFinish: (OnboardingResult) -> Void
+
+    /// The panel's measured height, so the device stops above it. A first guess until the
+    /// panel has been laid out once.
+    @State private var panelHeight: CGFloat = 220
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        OnboardingFlow(pages: pages, index: $index, onFinish: onFinish) { context in
+            ZStack(alignment: .bottom) {
+                deviceMockup(context)
+                    .padding(.top, 64)
+                    .padding(.horizontal, 36)
+                    .padding(.bottom, panelHeight + AppSpacing.sm)
+
+                bottomPanel(context)
+            }
+            .overlay(alignment: .top) {
+                OnboardingTopBar(context: context)
+                    .padding(.horizontal, AppSpacing.lg)
+                    .padding(.top, AppSpacing.sm)
+            }
+            .background(theme.background)
+        }
+    }
+
+    private func deviceMockup(_ context: OnboardingContext<Page>) -> some View {
+        OnboardingDeviceFrame(device: device) {
+            OnboardingScreenshotPager(context: context)
+        }
+        .compositingGroup()
+        .appElevation(.popover)
+        .onboardingDeviceZoom(context)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func bottomPanel(_ context: OnboardingContext<Page>) -> some View {
+        VStack(spacing: AppSpacing.lg) {
+            if !context.phaseProgress.isEmpty {
+                OnboardingPhaseRail(context: context)
+                    .padding(.horizontal, AppSpacing.sm)
+            }
+            OnboardingTextPager(context: context)
+            OnboardingPageIndicator(count: context.pages.count, index: context.index)
+            OnboardingPrimaryButton(context: context)
+                .padding(.horizontal, 14)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, AppSpacing.lg)
+        .padding(.bottom, AppSpacing.sm)
+        .onboardingMeasuredHeight($panelHeight)
+        .background {
+            // Fades the zoomed device out behind the copy, so the text stays readable in both
+            // appearances.
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(theme.background)
+                    .fadeMask(.top, fadeFraction: 1)
+                    .frame(height: 56)
+                Rectangle().fill(theme.background)
+            }
+            .padding(.top, -56)
+            .ignoresSafeArea()
+        }
+    }
+}
