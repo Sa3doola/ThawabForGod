@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import ThawabForGod
 
@@ -455,5 +456,130 @@ struct OnboardingPagedFlowTests {
 
         #expect(repository.savedSeed == nil)
         #expect(repository.savedVersion == 1)
+    }
+}
+
+// MARK: - Settings phase (O4)
+
+@MainActor
+struct OnboardingSettingsPhaseTests {
+
+    private func makeViewModel(
+        store: InMemorySettingsStore = InMemorySettingsStore(),
+        language: AppLanguage = .english
+    ) -> (OnboardingViewModel, OnboardingPreviewEnvironment) {
+        let preview = OnboardingPreviewEnvironment(
+            seed: store,
+            coordinates: .makkah,
+            clock: SystemClockService(),
+            hijriDates: HijriDateService()
+        )
+        let viewModel = OnboardingViewModel(
+            locationService: MockLocationService(),
+            notificationService: MockNotificationService(),
+            completeOnboarding: CompleteOnboardingUseCase(
+                repository: OnboardingRepository(settingsStore: store),
+                preferences: OnboardingPreferenceWriter(
+                    theme: ThemeManager(settingsStore: store),
+                    localization: LocalizationManager(
+                        settingsStore: store,
+                        numberFormatting: LocaleNumberFormattingService(),
+                        timeFormatting: LocaleTimeFormattingService()
+                    ),
+                    reminders: ReminderPreferences(settingsStore: store),
+                    appIcons: nil,
+                    loginItem: nil
+                )
+            ),
+            tips: SpyOnboardingTipReporter(),
+            catalog: TestCatalog(),
+            preview: preview,
+            currentLanguage: language
+        )
+        return (viewModel, preview)
+    }
+
+    @Test func aChoiceIsDraftedAndPreviewedButNotStored() {
+        let store = InMemorySettingsStore()
+        let (viewModel, preview) = makeViewModel(store: store)
+
+        viewModel.select(numberSystem: .arabicIndic)
+        viewModel.select(accent: .emerald)
+        viewModel.select(appearance: .dark)
+
+        #expect(viewModel.state.draft.touched == [.numberSystem, .accent, .appearance])
+        #expect(preview.localization.numberSystem == .arabicIndic)
+        #expect(preview.theme.accent == .emerald)
+        #expect(preview.theme.appearance == .dark)
+        // Nothing reaches the real store until the run ends.
+        #expect(store.string(for: .numberSystem) == nil)
+        #expect(store.string(for: .accentPalette) == nil)
+    }
+
+    @Test func theControlsStartFromWhatIsInEffect() {
+        let store = InMemorySettingsStore(strings: [.accentPalette: AccentPalette.rose.rawValue])
+        let (viewModel, _) = makeViewModel(store: store)
+
+        #expect(viewModel.accent == .rose)
+        #expect(viewModel.state.draft.touched.isEmpty)
+    }
+
+    @Test func choosingNothingWritesNothing() {
+        let store = InMemorySettingsStore()
+        let (viewModel, _) = makeViewModel(store: store)
+
+        viewModel.finishFlow(.completed)
+
+        for key: SettingsKey in [.numberSystem, .clockFormat, .appearance, .accentPalette] {
+            #expect(store.string(for: key) == nil, "\(key)")
+        }
+    }
+
+    @Test func eachPickLandsInItsOwnersKeyWhenTheRunEnds() {
+        let store = InMemorySettingsStore()
+        let (viewModel, _) = makeViewModel(store: store)
+        viewModel.select(numberSystem: .arabicIndic)
+        viewModel.select(clockFormat: .twentyFourHour)
+        viewModel.select(appearance: .light)
+        viewModel.select(accent: .sapphire)
+
+        viewModel.finishFlow(.completed)
+
+        #expect(store.string(for: .numberSystem) == NumberSystem.arabicIndic.rawValue)
+        #expect(store.string(for: .clockFormat) == ClockFormat.twentyFourHour.rawValue)
+        #expect(store.string(for: .appearance) == AppearanceOverride.light.rawValue)
+        #expect(store.string(for: .accentPalette) == AccentPalette.sapphire.rawValue)
+    }
+
+    @Test func tappingYourOwnLanguageDoesNothing() {
+        let (viewModel, preview) = makeViewModel(language: .english)
+
+        viewModel.consider(language: .english)
+
+        #expect(viewModel.pendingLanguage == nil)
+        #expect(preview.previewDirection == nil)
+    }
+
+    @Test func tappingTheOtherLanguagePreviewsItsDirection() {
+        let (viewModel, preview) = makeViewModel(language: .english)
+
+        viewModel.consider(language: .arabic)
+        #expect(viewModel.pendingLanguage == .arabic)
+        #expect(preview.previewDirection == .rightToLeft)
+
+        viewModel.cancelLanguageSwitch()
+        #expect(viewModel.pendingLanguage == nil)
+        #expect(preview.previewDirection == nil)
+    }
+
+    /// The language is the system's (D4): considering one stores nothing.
+    @Test func consideringALanguageStoresNothing() {
+        let store = InMemorySettingsStore()
+        let (viewModel, _) = makeViewModel(store: store)
+
+        viewModel.consider(language: .arabic)
+        viewModel.finishFlow(.completed)
+
+        #expect(viewModel.state.draft.touched.isEmpty)
     }
 }
