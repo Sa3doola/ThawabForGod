@@ -35,14 +35,16 @@ struct CompleteOnboardingUseCase {
         self.version = version
     }
 
-    func callAsFunction(state: OnboardingState) {
+    /// - Parameter isWhatsNew: a What's New run touched no calculation or position, so it writes
+    ///   no seed — only the touched choices and the version.
+    func callAsFunction(state: OnboardingState, isWhatsNew: Bool = false) {
         let draft = state.draft
         if let preferences {
             write(draft, through: preferences)
         }
         // The seed, the resume page and the version, in that order, inside the repository.
         repository.completeOnboarding(
-            with: OnboardingSeed(config: state.config, coordinates: state.coordinates),
+            with: isWhatsNew ? nil : OnboardingSeed(config: state.config, coordinates: state.coordinates),
             version: version
         )
     }

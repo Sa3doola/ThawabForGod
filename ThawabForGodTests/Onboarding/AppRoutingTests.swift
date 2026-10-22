@@ -13,19 +13,19 @@ import Testing
 struct AppRoutingTests {
 
     @Test func aFreshInstallRoutesToOnboarding() {
-        let router = AppRouter(hasCompletedOnboarding: false)
+        let router = AppRouter(onboarding: .full)
 
         #expect(router.destination == .onboarding)
     }
 
     @Test func aCompletedOnboardingRoutesStraightToHome() {
-        let router = AppRouter(hasCompletedOnboarding: true)
+        let router = AppRouter(onboarding: .none)
 
         #expect(router.destination == .home)
     }
 
     @Test func finishingOnboardingHandsOverToHome() {
-        let router = AppRouter(hasCompletedOnboarding: false)
+        let router = AppRouter(onboarding: .full)
 
         router.onboardingFinished()
 

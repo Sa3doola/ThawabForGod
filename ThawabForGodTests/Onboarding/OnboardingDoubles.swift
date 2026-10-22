@@ -71,8 +71,8 @@ nonisolated final class SpyOnboardingRepository: OnboardingRepositoring, @unchec
         migrationCount += 1
     }
 
-    func completeOnboarding(with seed: OnboardingSeed, version: Int) {
-        savedSeed = seed
+    func completeOnboarding(with seed: OnboardingSeed?, version: Int) {
+        if let seed { savedSeed = seed }
         resumePageID = nil
         savedVersion = version
         self.version = version

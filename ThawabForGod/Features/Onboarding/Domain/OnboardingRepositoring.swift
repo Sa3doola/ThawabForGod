@@ -38,7 +38,10 @@ nonisolated protocol OnboardingRepositoring: Sendable {
     /// The order is part of the contract: the version goes last, so a run interrupted midway
     /// through never claims a completion it did not finish, and the user simply sees the
     /// first run again.
-    func completeOnboarding(with seed: OnboardingSeed, version: Int)
+    ///
+    /// `seed` is `nil` for a What's New run, which asks nothing about the calculation or the
+    /// position and must not overwrite the answers the first run stored.
+    func completeOnboarding(with seed: OnboardingSeed?, version: Int)
 }
 
 nonisolated extension OnboardingRepositoring {

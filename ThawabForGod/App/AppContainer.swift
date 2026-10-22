@@ -546,24 +546,54 @@ final class AppContainer {
 
         let onboardingRepository = OnboardingRepository(settingsStore: settingsStore)
         self.onboardingRepository = onboardingRepository
+        // Before anything reads the version: an install that finished the first onboarding
+        // carries its `onboardingCompleted` across as version 1, once.
+        onboardingRepository.migrateLegacyCompletionFlag()
 
-        // The launch decision, made once from the persisted flag.
+        // The launch decision, made once from the version the reader last saw (plan D8).
+        let onboardingCatalog = NoorOnboardingCatalog()
+        let onboardingPlatform = OnboardingDevice.current.platform
+        let seenVersion = onboardingRepository.seenVersion
+        let onboardingDecision = onboardingCatalog.routeDecision(platform: onboardingPlatform, seenVersion: seenVersion)
         #if DEBUG
         // A scripted launch into the Quran reader (golden pages, UI tests, performance runs) starts
         // on the Quran tab and past onboarding, for this launch only: nothing is written, so the
         // flag is still unset next time.
         let quranLaunch = QuranLaunchOptions.current.isQuranLaunch
-        let router = AppRouter(hasCompletedOnboarding: onboardingRepository.hasCompletedOnboarding || quranLaunch)
+        let router = AppRouter(onboarding: quranLaunch ? .none : onboardingDecision)
         if quranLaunch { router.selectedTab = .quran }
         #else
-        let router = AppRouter(hasCompletedOnboarding: onboardingRepository.hasCompletedOnboarding)
+        let router = AppRouter(onboarding: onboardingDecision)
         #endif
         self.router = router
 
+        // Named first, because `#if` is not allowed inside an argument list: iOS has alternate
+        // icons and no login item, the Mac the other way round.
+        #if os(iOS)
+        let onboardingAppIcons: (any AppIconSwitching)? = UIApplicationIconSwitcher()
+        let onboardingLoginItem: (any LaunchAtLoginServicing)? = nil
+        #else
+        let onboardingAppIcons: (any AppIconSwitching)? = nil
+        let onboardingLoginItem: (any LaunchAtLoginServicing)? = launchAtLogin
+        #endif
         self.onboardingViewModel = OnboardingViewModel(
             locationService: self.locationService,
             notificationService: self.notificationService,
-            completeOnboarding: CompleteOnboardingUseCase(repository: onboardingRepository)
+            completeOnboarding: CompleteOnboardingUseCase(
+                repository: onboardingRepository,
+                preferences: OnboardingPreferenceWriter(
+                    theme: themeManager,
+                    localization: localizationManager,
+                    reminders: reminderPreferences,
+                    appIcons: onboardingAppIcons,
+                    loginItem: onboardingLoginItem
+                ),
+                version: onboardingCatalog.currentVersion
+            ),
+            catalog: onboardingCatalog,
+            platform: onboardingPlatform,
+            seenVersion: onboardingDecision == .full ? 0 : seenVersion,
+            repository: onboardingRepository
         )
 
         // Two-phase because the coordinator's completion handler needs the router, and the

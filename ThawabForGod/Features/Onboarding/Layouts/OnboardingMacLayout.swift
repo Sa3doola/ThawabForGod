@@ -76,7 +76,7 @@ struct OnboardingMacLayout<Page: OnboardingFlowPage>: View {
             ZStack {
                 ForEach(Array(context.pages.enumerated()), id: \.element.id) { position, page in
                     let isActive = position == context.index
-                    page.screenshot?
+                    page.screenshotImage?
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                         .onboardingSpotlight(isActive ? context.shot : .whole, reduceMotion: context.reduceMotion)

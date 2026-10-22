@@ -119,7 +119,7 @@ struct OnboardingPadLayout<Page: OnboardingFlowPage>: View {
             Rectangle().fill(theme.background)
 
             ForEach(Array(context.pages.enumerated()), id: \.element.id) { position, page in
-                page.screenshot?
+                page.screenshotImage?
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .blur(radius: 80)

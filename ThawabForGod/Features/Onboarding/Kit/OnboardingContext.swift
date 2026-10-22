@@ -15,7 +15,7 @@ protocol OnboardingFlowPage: Identifiable {
     var subtitle: L10nKey { get }
     /// `nil` when the device frame has nothing to show for this page; the frame draws its empty
     /// screen rather than a placeholder image.
-    var screenshot: Image? { get }
+    var screenshotImage: Image? { get }
     /// Where the camera looks on this page's screen.
     var focus: OnboardingFocus { get }
     /// Which segment of the phase rail this page fills. `nil` for Welcome and Ready.

@@ -18,7 +18,7 @@ struct OnboardingPreviewPage: OnboardingFlowPage {
     var focus: OnboardingFocus = .none
     let phase: OnboardingPhase?
 
-    var screenshot: Image? { Image("Onboarding/Preview/\(screenshotName)", bundle: .main) }
+    var screenshotImage: Image? { Image("Onboarding/Preview/\(screenshotName)", bundle: .main) }
 }
 
 extension OnboardingContent where Page == OnboardingPreviewPage {

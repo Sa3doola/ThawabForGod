@@ -26,28 +26,79 @@ final class OnboardingViewModel {
     var manualLatitude = ""
     var manualLongitude = ""
 
+    /// The pages this run shows, from the catalog: the full run, or What's New.
+    let pages: [OnboardingPage]
+
+    /// Which page is on screen. `OnboardingFlow` binds to it; the coordinator moves it for a jump
+    /// or a resume. Leaving a permission page unanswered records it as skipped, which is what the
+    /// old Skip button did.
+    var pageIndex: Int {
+        didSet {
+            guard pages.indices.contains(pageIndex) else { return }
+            if pages.indices.contains(oldValue), oldValue != pageIndex {
+                markUnansweredAsSkipped(pages[oldValue].kind)
+            }
+            state.pageID = pages[pageIndex].id
+        }
+    }
+
+    /// The page on screen.
+    var currentPage: OnboardingPage? {
+        pages.indices.contains(pageIndex) ? pages[pageIndex] : nil
+    }
+
+    /// Whether this run is What's New, which writes no calculation or position on the way out.
+    let isWhatsNew: Bool
+
+    /// The city to select for a reader whose region makes one of the five the obvious guess.
+    let preselectedCity: OfflineCity?
+
+    /// Whether the location step shows the latitude and longitude fields: after *Other*, or when
+    /// no city applies.
+    var showsManualCoordinates = false
+
     @ObservationIgnored private let locationService: any LocationService
     @ObservationIgnored private let notificationService: any NotificationService
     @ObservationIgnored private let completeOnboarding: CompleteOnboardingUseCase
     @ObservationIgnored private let tips: any OnboardingTipReporting
+    @ObservationIgnored private let repository: (any OnboardingRepositoring)?
 
+    /// - Parameters:
+    ///   - catalog: the pages; `NoorOnboardingCatalog` in the app.
+    ///   - platform: which of the catalog's lists to show.
+    ///   - seenVersion: 0 for the full run, the reader's version for What's New.
+    ///   - repository: where the resume page is read from and saved to.
     init(
         locationService: any LocationService,
         notificationService: any NotificationService,
         completeOnboarding: CompleteOnboardingUseCase,
         tips: any OnboardingTipReporting = OnboardingTipReporter(),
-        locale: Locale = .autoupdatingCurrent
+        locale: Locale = .autoupdatingCurrent,
+        catalog: any OnboardingCatalog = NoorOnboardingCatalog(),
+        platform: OnboardingPlatform = .phone,
+        seenVersion: Int = 0,
+        repository: (any OnboardingRepositoring)? = nil
     ) {
         self.locationService = locationService
         self.notificationService = notificationService
         self.completeOnboarding = completeOnboarding
         self.tips = tips
+        self.repository = repository
         self.state = OnboardingState(
             config: CalculationConfig(
                 method: .recommended(for: locale),
                 madhab: .shafi
             )
         )
+        let pages = catalog.pages(for: platform, seenVersion: seenVersion)
+        self.pages = pages
+        self.isWhatsNew = seenVersion > 0
+        self.preselectedCity = OfflineCity.preselected(for: locale)
+
+        // Resume where the run left off before the relaunch, if that page is in this run.
+        let resumed = repository?.resumePageID.flatMap { id in pages.firstIndex { $0.id == id } }
+        self.pageIndex = resumed ?? 0
+        state.pageID = pages.indices.contains(pageIndex) ? pages[pageIndex].id : nil
     }
 
     // MARK: Step machine
@@ -90,6 +141,41 @@ final class OnboardingViewModel {
         advance()
     }
 
+    // MARK: Pages
+
+    /// Moves to a page by its catalog id. Unknown ids are ignored.
+    func jump(to pageID: String) {
+        guard let index = pages.firstIndex(where: { $0.id == pageID }) else { return }
+        pageIndex = index
+    }
+
+    /// Remembers the page on screen, for a run about to leave for the Settings app (which may
+    /// relaunch the process). Cleared when the run finishes.
+    func saveResumePoint() {
+        guard let id = currentPage?.id else { return }
+        repository?.saveResumePage(id)
+    }
+
+    /// The flow ended — completed, or skipped from any page. Either way the app opens: no
+    /// permission is load-bearing, and skipping is not refusing.
+    func finishFlow(_ result: OnboardingResult) {
+        guard !isFinished else { return }
+        markUnansweredAsSkipped(.location)
+        markUnansweredAsSkipped(.notifications)
+        finish()
+    }
+
+    private func markUnansweredAsSkipped(_ kind: OnboardingPageKind) {
+        switch kind {
+        case .location where state.location == .notRequested:
+            state.location = .skipped
+        case .notifications where state.notifications == .notRequested:
+            state.notifications = .skipped
+        default:
+            break
+        }
+    }
+
     // MARK: Permissions
 
     /// Asks for location, and on success reads a position straight away so the manual-entry
@@ -103,6 +189,7 @@ final class OnboardingViewModel {
 
         guard outcome == .authorized else {
             state.location = .denied
+            offerCityFallback()
             return
         }
 
@@ -110,6 +197,39 @@ final class OnboardingViewModel {
         // A granted permission that yields no fix is still a granted permission — the user
         // can supply coordinates by hand, and the app carries on either way.
         state.coordinates = try? await locationService.currentCoordinates()
+        if state.coordinates == nil { offerCityFallback() }
+    }
+
+    /// With no position from the device, the city list takes over (plan D7). A reader in a
+    /// region with an obvious city gets it selected — shown, with a check, and changeable — the
+    /// way the method step shows its regional preselection; anyone else gets the list with
+    /// nothing chosen, and *Other* opens the coordinate fields.
+    private func offerCityFallback() {
+        if let preselectedCity, state.draft.city == nil, !state.hasLocation {
+            state.draft.set(city: preselectedCity)
+        }
+    }
+
+    // MARK: Cities
+
+    func select(city: OfflineCity) {
+        state.draft.set(city: city)
+        showsManualCoordinates = false
+    }
+
+    /// *Other*: type coordinates instead.
+    func chooseManualCoordinates() {
+        showsManualCoordinates = true
+    }
+
+    // MARK: Login item (Mac)
+
+    var launchesAtLogin: Bool {
+        state.draft.launchAtLogin ?? false
+    }
+
+    func setLaunchAtLogin(_ isEnabled: Bool) {
+        state.draft.set(launchAtLogin: isEnabled)
     }
 
     func requestNotificationPermission() async {
@@ -163,7 +283,7 @@ final class OnboardingViewModel {
     // MARK: Finishing
 
     private func finish() {
-        completeOnboarding(state: state)
+        completeOnboarding(state: state, isWhatsNew: isWhatsNew)
 
         // Only recordable at this instant, so it is donated even though the tip it feeds is
         // not on screen anywhere yet — see `OnboardingTips`.

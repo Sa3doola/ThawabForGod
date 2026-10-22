@@ -48,7 +48,7 @@ struct OnboardingScreenshotPager<Page: OnboardingFlowPage>: View {
 
     @ViewBuilder
     private func screen(for page: Page) -> some View {
-        if let screenshot = page.screenshot {
+        if let screenshot = page.screenshotImage {
             screenshot
                 .resizable()
                 .aspectRatio(contentMode: .fill)

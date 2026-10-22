@@ -49,13 +49,15 @@ nonisolated struct OnboardingRepository: OnboardingRepositoring {
         settingsStore.set(1.0, for: .onboardingSeenVersion)
     }
 
-    func completeOnboarding(with seed: OnboardingSeed, version: Int) {
-        settingsStore.set(seed.config.method.rawValue, for: .calculationMethod)
-        settingsStore.set(seed.config.madhab.rawValue, for: .asrMadhab)
+    func completeOnboarding(with seed: OnboardingSeed?, version: Int) {
+        if let seed {
+            settingsStore.set(seed.config.method.rawValue, for: .calculationMethod)
+            settingsStore.set(seed.config.madhab.rawValue, for: .asrMadhab)
 
-        if let coordinates = seed.coordinates {
-            settingsStore.set(coordinates.latitude, for: .latitude)
-            settingsStore.set(coordinates.longitude, for: .longitude)
+            if let coordinates = seed.coordinates {
+                settingsStore.set(coordinates.latitude, for: .latitude)
+                settingsStore.set(coordinates.longitude, for: .longitude)
+            }
         }
 
         settingsStore.set(nil as String?, for: .onboardingResumePage)

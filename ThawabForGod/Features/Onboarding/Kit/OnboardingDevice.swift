@@ -24,6 +24,15 @@ nonisolated enum OnboardingDevice: Sendable {
         return DeviceKind.isPhone ? .phone : .pad
     }
 
+    /// The catalog's name for this device.
+    var platform: OnboardingPlatform {
+        switch self {
+        case .phone: .phone
+        case .pad: .pad
+        case .mac: .mac
+        }
+    }
+
     /// The screen's corner radius, as a fraction of its width.
     var cornerRatio: CGFloat {
         switch self {

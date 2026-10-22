@@ -43,6 +43,26 @@ final class OnboardingCoordinator {
         viewModel.back()
     }
 
+    // MARK: The paged flow
+
+    /// The paged flow ended, completed or skipped. Hands over to Home.
+    func finish(_ result: OnboardingResult) {
+        viewModel.finishFlow(result)
+        notifyIfFinished()
+    }
+
+    /// Moves the flow to a page by its catalog id — the summary's Edit buttons (O8) and anything
+    /// else that needs to land on a page rather than walk to it.
+    func jump(to pageID: String) {
+        viewModel.jump(to: pageID)
+    }
+
+    /// Before leaving for the Settings app: remember this page, so the run resumes here if the
+    /// process is relaunched (the language step, O4). The view model reads it back at launch.
+    func prepareToResume() {
+        viewModel.saveResumePoint()
+    }
+
     private func notifyIfFinished() {
         guard viewModel.isFinished else { return }
         onFinished()
