@@ -52,7 +52,7 @@ struct RootView: View {
     private var destination: some View {
         switch container.router.destination {
         case .onboarding:
-            OnboardingContainerView(
+            OnboardingView(
                 viewModel: container.onboardingViewModel,
                 coordinator: container.onboardingCoordinator
             )

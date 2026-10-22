@@ -51,7 +51,7 @@ struct LocationStepView: View {
 
 /// Latitude and longitude by hand. Not a city search: resolving a name needs the network,
 /// and no core screen in this app may depend on that.
-private struct ManualCoordinatesForm: View {
+struct ManualCoordinatesForm: View {
     @Bindable var viewModel: OnboardingViewModel
 
     @Environment(LocalizationManager.self) private var l10n

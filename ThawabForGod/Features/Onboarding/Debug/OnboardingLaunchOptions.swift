@@ -11,6 +11,7 @@ import Foundation
 /// are a scripted launch's and not preferences.
 ///
 ///     -onboardingFocusEditor phone-home -onboardingDevice phone
+///     -onboardingReset YES
 ///
 /// O5 adds the screenshot-mode options (fixed clock, seeded data) to the same type.
 nonisolated struct OnboardingLaunchOptions: Equatable, Sendable {
@@ -20,6 +21,11 @@ nonisolated struct OnboardingLaunchOptions: Equatable, Sendable {
     var focusEditorScreenshot: String?
     /// `-onboardingDevice phone|pad|mac`: the mockup the editor draws. Defaults to this device.
     var device: OnboardingDevice?
+
+    /// `-onboardingReset YES`: forget that onboarding was ever finished, so this launch is a first
+    /// run — for the onboarding UI tests, which cannot reinstall the app between cases. Clears
+    /// the flow's own keys only; no preference is touched.
+    var resetsOnboarding = false
 
     /// The options this process was launched with.
     static let current = OnboardingLaunchOptions(arguments: ProcessInfo.processInfo.arguments)
@@ -34,6 +40,7 @@ nonisolated struct OnboardingLaunchOptions: Equatable, Sendable {
         focusEditorScreenshot = values["onboardingFocusEditor"].map { name in
             name.hasPrefix("Onboarding/") ? name : "Onboarding/\(name)"
         }
+        resetsOnboarding = ["yes", "true", "1"].contains(values["onboardingReset"]?.lowercased() ?? "")
         device = switch values["onboardingDevice"]?.lowercased() {
         case "phone": .phone
         case "pad": .pad

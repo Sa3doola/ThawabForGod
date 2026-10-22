@@ -10,11 +10,14 @@ import SwiftUI
 ///
 /// Compact width, not "iPhone": an iPad in Slide Over lands here too, drawing an iPad mockup
 /// with the iPad's screenshots — `device` is whatever the content was captured on.
-struct OnboardingPhoneLayout<Page: OnboardingFlowPage>: View {
+struct OnboardingPhoneLayout<Page: OnboardingFlowPage, Accessory: View>: View {
     let pages: [Page]
     let device: OnboardingDevice
     @Binding var index: Int
     let onFinish: (OnboardingResult) -> Void
+    /// What the page asks, under its copy: the location buttons, the method pickers. Empty for a
+    /// page that only shows.
+    @ViewBuilder let accessory: (Page) -> Accessory
 
     /// The panel's measured height, so the device stops above it. A first guess until the
     /// panel has been laid out once.
@@ -58,6 +61,7 @@ struct OnboardingPhoneLayout<Page: OnboardingFlowPage>: View {
                     .padding(.horizontal, AppSpacing.sm)
             }
             OnboardingTextPager(context: context)
+            accessory(context.page)
             OnboardingPageIndicator(count: context.pages.count, index: context.index)
             OnboardingPrimaryButton(context: context)
                 .padding(.horizontal, 14)

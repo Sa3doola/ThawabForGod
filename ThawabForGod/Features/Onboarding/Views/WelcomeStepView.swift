@@ -17,12 +17,12 @@ struct WelcomeStepView: View {
             message: l10n.string(.onboardingWelcomeBody)
         ) {
             VStack(alignment: .leading, spacing: 16) {
-                PromiseRow(
+                OnboardingPromiseRow(
                     symbol: "wifi.slash",
                     title: l10n.string(.onboardingOfflineTitle),
                     message: l10n.string(.onboardingOfflineBody)
                 )
-                PromiseRow(
+                OnboardingPromiseRow(
                     symbol: "lock.shield",
                     title: l10n.string(.onboardingPrivacyTitle),
                     message: l10n.string(.onboardingPrivacyBody)
@@ -33,7 +33,7 @@ struct WelcomeStepView: View {
     }
 }
 
-private struct PromiseRow: View {
+struct OnboardingPromiseRow: View {
     let symbol: String
     let title: String
     let message: String

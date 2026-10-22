@@ -11,11 +11,14 @@ import SwiftUI
 ///
 /// Regular width, not "iPad": an iPhone Pro Max in landscape lands here too, with its own
 /// screenshots in a phone mockup.
-struct OnboardingPadLayout<Page: OnboardingFlowPage>: View {
+struct OnboardingPadLayout<Page: OnboardingFlowPage, Accessory: View>: View {
     let pages: [Page]
     let device: OnboardingDevice
     @Binding var index: Int
     let onFinish: (OnboardingResult) -> Void
+    /// What the page asks, under its copy: the location buttons, the method pickers. Empty for a
+    /// page that only shows.
+    @ViewBuilder let accessory: (Page) -> Accessory
 
     @Environment(\.theme) private var theme
 
@@ -61,6 +64,7 @@ struct OnboardingPadLayout<Page: OnboardingFlowPage>: View {
                     subtitleStyle: .title3,
                     alignment: .leading
                 )
+                accessory(context.page)
                 OnboardingPageIndicator(count: context.pages.count, index: context.index)
                 controls(context, maxWidth: 340)
             }
@@ -82,6 +86,7 @@ struct OnboardingPadLayout<Page: OnboardingFlowPage>: View {
                         .frame(maxWidth: 380)
                 }
                 OnboardingTextPager(context: context, titleStyle: .largeTitle, subtitleStyle: .title3)
+                accessory(context.page)
                 OnboardingPageIndicator(count: context.pages.count, index: context.index)
                 controls(context, maxWidth: 380)
             }

@@ -546,6 +546,14 @@ final class AppContainer {
 
         let onboardingRepository = OnboardingRepository(settingsStore: settingsStore)
         self.onboardingRepository = onboardingRepository
+        #if DEBUG
+        // `-onboardingReset YES`: a first run on demand, for the onboarding UI tests.
+        if OnboardingLaunchOptions.current.resetsOnboarding {
+            settingsStore.set(nil as Double?, for: .onboardingSeenVersion)
+            settingsStore.set(nil as Bool?, for: .onboardingCompleted)
+            settingsStore.set(nil as String?, for: .onboardingResumePage)
+        }
+        #endif
         // Before anything reads the version: an install that finished the first onboarding
         // carries its `onboardingCompleted` across as version 1, once.
         onboardingRepository.migrateLegacyCompletionFlag()

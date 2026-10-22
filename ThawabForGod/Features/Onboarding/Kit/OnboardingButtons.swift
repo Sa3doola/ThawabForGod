@@ -72,6 +72,7 @@ struct OnboardingPrimaryButton<Page: OnboardingFlowPage>: View {
         .controlSize(.large)
         .frame(maxWidth: maxWidth)
         .keyboardShortcut(.defaultAction)
+        .accessibilityIdentifier("onboarding.primary")
         .animation(context.animation, value: context.isLast)
     }
 }
@@ -119,6 +120,7 @@ struct OnboardingTopBar<Page: OnboardingFlowPage>: View {
                         .appFont(.body, weight: .medium)
                 }
                 .onboardingButtonStyle(.secondary)
+                .accessibilityIdentifier("onboarding.skip")
                 .transition(.opacity.combined(with: .scale(0.8)))
             }
         }

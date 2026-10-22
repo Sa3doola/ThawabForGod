@@ -8,10 +8,13 @@ import SwiftUI
 /// The Mac layout: a MacBook that zooms toward each feature, in a rounded card with the copy
 /// beneath it. Drawn as a view here; the floating, borderless window that will host it for the
 /// Features phase is O7's (plan D6, K7), declared in `ThawabForGodApp` rather than here.
-struct OnboardingMacLayout<Page: OnboardingFlowPage>: View {
+struct OnboardingMacLayout<Page: OnboardingFlowPage, Accessory: View>: View {
     let pages: [Page]
     @Binding var index: Int
     let onFinish: (OnboardingResult) -> Void
+    /// What the page asks, under its copy: the location buttons, the method pickers. Empty for a
+    /// page that only shows.
+    @ViewBuilder let accessory: (Page) -> Accessory
 
     @Environment(\.theme) private var theme
 
@@ -36,6 +39,8 @@ struct OnboardingMacLayout<Page: OnboardingFlowPage>: View {
                         subtitleStyle: .title3
                     )
                     .onboardingBlurPulse(trigger: context.index, radius: 15, isEnabled: !context.reduceMotion)
+
+                    accessory(context.page)
 
                     // Below the copy rather than above it: the top of this panel is where the
                     // zoomed MacBook fades out, and a rail drawn there sits on the screenshot.
