@@ -10,7 +10,7 @@ import SwiftUI
 ///
 /// Compact width, not "iPhone": an iPad in Slide Over lands here too, drawing an iPad mockup
 /// with the iPad's screenshots — `device` is whatever the content was captured on.
-struct OnboardingPhoneLayout<Page: OnboardingFlowPage, Accessory: View>: View {
+struct OnboardingPhoneLayout<Page: OnboardingFlowPage, Accessory: View, Screen: View>: View {
     let pages: [Page]
     let device: OnboardingDevice
     @Binding var index: Int
@@ -18,6 +18,8 @@ struct OnboardingPhoneLayout<Page: OnboardingFlowPage, Accessory: View>: View {
     /// What the page asks, under its copy: the location buttons, the method pickers. Empty for a
     /// page that only shows.
     @ViewBuilder let accessory: (Page) -> Accessory
+    /// A live screen in the device frame for this page, over its screenshot.
+    @ViewBuilder let screen: (Page) -> Screen
 
     /// The panel's measured height, so the device stops above it. A first guess until the
     /// panel has been laid out once.
@@ -27,13 +29,18 @@ struct OnboardingPhoneLayout<Page: OnboardingFlowPage, Accessory: View>: View {
 
     var body: some View {
         OnboardingFlow(pages: pages, index: $index, onFinish: onFinish) { context in
-            ZStack(alignment: .bottom) {
-                deviceMockup(context)
-                    .padding(.top, 64)
-                    .padding(.horizontal, 36)
-                    .padding(.bottom, panelHeight + AppSpacing.sm)
+            GeometryReader { proxy in
+                ZStack(alignment: .bottom) {
+                    deviceMockup(context)
+                        .padding(.top, 64)
+                        .padding(.horizontal, 36)
+                        .padding(.bottom, panelHeight + AppSpacing.sm)
 
-                bottomPanel(context)
+                    // The copy and the page's question may take a little over half the height;
+                    // past that they scroll, so the device, the dots and Continue always keep
+                    // their place — at an accessibility text size the copy alone can fill a phone.
+                    bottomPanel(context, maxCopyHeight: proxy.size.height * 0.55)
+                }
             }
             .overlay(alignment: .top) {
                 OnboardingTopBar(context: context)
@@ -46,7 +53,7 @@ struct OnboardingPhoneLayout<Page: OnboardingFlowPage, Accessory: View>: View {
 
     private func deviceMockup(_ context: OnboardingContext<Page>) -> some View {
         OnboardingDeviceFrame(device: device) {
-            OnboardingScreenshotPager(context: context)
+            OnboardingScreenshotPager(context: context, screen: screen)
         }
         .compositingGroup()
         .appElevation(.popover)
@@ -54,7 +61,7 @@ struct OnboardingPhoneLayout<Page: OnboardingFlowPage, Accessory: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func bottomPanel(_ context: OnboardingContext<Page>) -> some View {
+    private func copy(_ context: OnboardingContext<Page>) -> some View {
         VStack(spacing: AppSpacing.lg) {
             if !context.phaseProgress.isEmpty {
                 OnboardingPhaseRail(context: context)
@@ -62,6 +69,19 @@ struct OnboardingPhoneLayout<Page: OnboardingFlowPage, Accessory: View>: View {
             }
             OnboardingTextPager(context: context)
             accessory(context.page)
+        }
+    }
+
+    private func bottomPanel(_ context: OnboardingContext<Page>, maxCopyHeight: CGFloat) -> some View {
+        VStack(spacing: AppSpacing.lg) {
+            ViewThatFits(in: .vertical) {
+                copy(context)
+                ScrollView {
+                    copy(context)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .frame(maxHeight: maxCopyHeight)
             OnboardingPageIndicator(count: context.pages.count, index: context.index)
             OnboardingPrimaryButton(context: context)
                 .padding(.horizontal, 14)

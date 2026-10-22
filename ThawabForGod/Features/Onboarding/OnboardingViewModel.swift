@@ -57,6 +57,23 @@ final class OnboardingViewModel {
     /// no city applies.
     var showsManualCoordinates = false
 
+    /// The live previews' world: draft managers over an in-memory store. `nil` in tests that do
+    /// not draw, and then the selectors below only update the draft.
+    let preview: OnboardingPreviewEnvironment?
+
+    /// The language the reader tapped but the app is not running in — what the relaunch sheet
+    /// is about. `nil` when no switch is being considered.
+    var pendingLanguage: AppLanguage?
+
+    /// The language the process is running in: the system's choice, never the app's (D4).
+    let currentLanguage: AppLanguage
+
+    /// The icon on the Home Screen now, for the picker's starting selection.
+    let currentAppIcon: AppIconChoice
+
+    /// Whether the theme step offers icons: iOS and iPadOS, not the Mac.
+    let supportsAppIcons: Bool
+
     @ObservationIgnored private let locationService: any LocationService
     @ObservationIgnored private let notificationService: any NotificationService
     @ObservationIgnored private let completeOnboarding: CompleteOnboardingUseCase
@@ -77,8 +94,16 @@ final class OnboardingViewModel {
         catalog: any OnboardingCatalog = NoorOnboardingCatalog(),
         platform: OnboardingPlatform = .phone,
         seenVersion: Int = 0,
-        repository: (any OnboardingRepositoring)? = nil
+        repository: (any OnboardingRepositoring)? = nil,
+        preview: OnboardingPreviewEnvironment? = nil,
+        currentLanguage: AppLanguage = .current(),
+        currentAppIcon: AppIconChoice = .default,
+        supportsAppIcons: Bool = false
     ) {
+        self.preview = preview
+        self.supportsAppIcons = supportsAppIcons
+        self.currentLanguage = currentLanguage
+        self.currentAppIcon = currentAppIcon
         self.locationService = locationService
         self.notificationService = notificationService
         self.completeOnboarding = completeOnboarding
@@ -220,6 +245,71 @@ final class OnboardingViewModel {
     /// *Other*: type coordinates instead.
     func chooseManualCoordinates() {
         showsManualCoordinates = true
+    }
+
+    // MARK: Settings phase (O4)
+
+    /// What each control shows: the reader's choice if they made one, otherwise what is in
+    /// effect now — the preview managers were seeded from it.
+    var numberSystem: NumberSystem {
+        state.draft.numberSystem ?? preview?.localization.numberSystem ?? .preferred(for: currentLanguage)
+    }
+
+    var clockFormat: ClockFormat {
+        state.draft.clockFormat ?? preview?.localization.clockFormat ?? .fallback
+    }
+
+    var appearance: AppearanceOverride {
+        state.draft.appearance ?? preview?.theme.appearance ?? .fallback
+    }
+
+    var accent: AccentPalette {
+        state.draft.accent ?? preview?.theme.accent ?? .fallback
+    }
+
+    var appIcon: AppIconChoice {
+        state.draft.appIcon ?? currentAppIcon
+    }
+
+    func select(numberSystem: NumberSystem) {
+        state.draft.set(numberSystem: numberSystem)
+        preview?.apply(numberSystem: numberSystem)
+    }
+
+    func select(clockFormat: ClockFormat) {
+        state.draft.set(clockFormat: clockFormat)
+        preview?.apply(clockFormat: clockFormat)
+    }
+
+    func select(appearance: AppearanceOverride) {
+        state.draft.set(appearance: appearance)
+        preview?.apply(appearance: appearance)
+    }
+
+    func select(accent: AccentPalette) {
+        state.draft.set(accent: accent)
+        preview?.apply(accent: accent)
+    }
+
+    func select(appIcon: AppIconChoice) {
+        state.draft.set(appIcon: appIcon)
+    }
+
+    /// The reader tapped a language card. Their own language does nothing; the other one mirrors
+    /// the mini Home into its direction and opens the relaunch sheet. Nothing is stored: the
+    /// language is the system's (D4), so the most this app can do is send them to it.
+    func consider(language: AppLanguage) {
+        guard language != currentLanguage else {
+            cancelLanguageSwitch()
+            return
+        }
+        pendingLanguage = language
+        preview?.previewLanguage(language)
+    }
+
+    func cancelLanguageSwitch() {
+        pendingLanguage = nil
+        preview?.previewLanguage(nil)
     }
 
     // MARK: Login item (Mac)

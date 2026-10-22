@@ -577,6 +577,17 @@ final class AppContainer {
 
         // Named first, because `#if` is not allowed inside an argument list: iOS has alternate
         // icons and no login item, the Mac the other way round.
+        // The Settings phase's live previews, only when a run will show: a launch straight into
+        // Home should not compute a sample day it never draws.
+        let onboardingPreview: OnboardingPreviewEnvironment? = router.destination == .onboarding
+            ? OnboardingPreviewEnvironment(
+                seed: settingsStore,
+                coordinates: settingsStore.bestKnownCoordinates ?? .makkah,
+                clock: clock,
+                hijriDates: self.hijriDates
+            )
+            : nil
+
         #if os(iOS)
         let onboardingAppIcons: (any AppIconSwitching)? = UIApplicationIconSwitcher()
         let onboardingLoginItem: (any LaunchAtLoginServicing)? = nil
@@ -601,8 +612,17 @@ final class AppContainer {
             catalog: onboardingCatalog,
             platform: onboardingPlatform,
             seenVersion: onboardingDecision == .full ? 0 : seenVersion,
-            repository: onboardingRepository
+            repository: onboardingRepository,
+            preview: onboardingPreview,
+            currentAppIcon: AppIconChoice(alternateIconName: onboardingAppIcons?.currentAlternateIconName),
+            supportsAppIcons: onboardingAppIcons?.supportsAlternateIcons ?? false
         )
+
+        #if DEBUG
+        if let page = OnboardingLaunchOptions.current.startPageID {
+            onboardingViewModel.jump(to: page)
+        }
+        #endif
 
         // Two-phase because the coordinator's completion handler needs the router, and the
         // router's initial value needs the repository. Confined to this one line.

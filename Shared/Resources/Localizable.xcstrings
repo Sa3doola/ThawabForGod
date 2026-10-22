@@ -2652,6 +2652,23 @@
         }
       }
     },
+    "language_arabic_native" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العربية"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العربية"
+          }
+        }
+      }
+    },
     "language_english" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2659,6 +2676,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "الإنجليزية"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "English"
+          }
+        }
+      }
+    },
+    "language_english_native" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "English"
           }
         },
         "en" : {
@@ -3723,6 +3757,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose how Noor writes dates, times and numbers."
+          }
+        }
+      }
+    },
+    "onboarding_language_switch_body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم نور اللغة المحددة له في الإعدادات. اختر %1$@ هناك، وسيعود نور إلى هذه الخطوة."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noor uses the language set for it in Settings. Choose %1$@ there, and Noor will reopen on this step."
+          }
+        }
+      }
+    },
+    "onboarding_language_switch_body_mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر %1$@ لنور من إعدادات النظام ← عام ← اللغة والمنطقة ← التطبيقات، ثم افتح نور من جديد. سيعود إلى هذه الخطوة."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose %1$@ for Noor in System Settings → General → Language & Region → Applications, then open Noor again. It will pick up on this step."
+          }
+        }
+      }
+    },
+    "onboarding_language_switch_keep" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإبقاء على %1$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep %1$@"
+          }
+        }
+      }
+    },
+    "onboarding_language_switch_open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح الإعدادات"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        }
+      }
+    },
+    "onboarding_language_switch_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغيير اللغة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the language"
           }
         }
       }

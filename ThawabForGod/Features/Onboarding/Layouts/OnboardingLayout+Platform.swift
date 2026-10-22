@@ -16,11 +16,12 @@ import SwiftUI
 /// The Mac has no size classes and always draws the MacBook card. Width is otherwise not spelled
 /// `#if` in this app; this file is the exception because `horizontalSizeClass` does not exist on
 /// macOS at all.
-struct OnboardingLayoutView<Page: OnboardingFlowPage, Accessory: View>: View {
+struct OnboardingLayoutView<Page: OnboardingFlowPage, Accessory: View, Screen: View>: View {
     let content: OnboardingContent<Page>
     @Binding var index: Int
     let onFinish: (OnboardingResult) -> Void
     @ViewBuilder let accessory: (Page) -> Accessory
+    @ViewBuilder let screen: (Page) -> Screen
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -31,32 +32,32 @@ struct OnboardingLayoutView<Page: OnboardingFlowPage, Accessory: View>: View {
         let pages = content.pages(for: device)
         #if os(iOS)
         if horizontalSizeClass == .regular {
-            OnboardingPadLayout(pages: pages, device: device, index: $index, onFinish: onFinish, accessory: accessory)
+            OnboardingPadLayout(pages: pages, device: device, index: $index, onFinish: onFinish, accessory: accessory, screen: screen)
         } else {
-            OnboardingPhoneLayout(pages: pages, device: device, index: $index, onFinish: onFinish, accessory: accessory)
+            OnboardingPhoneLayout(pages: pages, device: device, index: $index, onFinish: onFinish, accessory: accessory, screen: screen)
         }
         #else
-        OnboardingMacLayout(pages: pages, index: $index, onFinish: onFinish, accessory: accessory)
+        OnboardingMacLayout(pages: pages, index: $index, onFinish: onFinish, accessory: accessory, screen: screen)
         #endif
     }
 }
 
 // MARK: - Pages that only show
 
-extension OnboardingPhoneLayout where Accessory == EmptyView {
+extension OnboardingPhoneLayout where Accessory == EmptyView, Screen == EmptyView {
     init(pages: [Page], device: OnboardingDevice, index: Binding<Int>, onFinish: @escaping (OnboardingResult) -> Void) {
-        self.init(pages: pages, device: device, index: index, onFinish: onFinish) { _ in EmptyView() }
+        self.init(pages: pages, device: device, index: index, onFinish: onFinish, accessory: { _ in EmptyView() }, screen: { _ in EmptyView() })
     }
 }
 
-extension OnboardingPadLayout where Accessory == EmptyView {
+extension OnboardingPadLayout where Accessory == EmptyView, Screen == EmptyView {
     init(pages: [Page], device: OnboardingDevice, index: Binding<Int>, onFinish: @escaping (OnboardingResult) -> Void) {
-        self.init(pages: pages, device: device, index: index, onFinish: onFinish) { _ in EmptyView() }
+        self.init(pages: pages, device: device, index: index, onFinish: onFinish, accessory: { _ in EmptyView() }, screen: { _ in EmptyView() })
     }
 }
 
-extension OnboardingMacLayout where Accessory == EmptyView {
+extension OnboardingMacLayout where Accessory == EmptyView, Screen == EmptyView {
     init(pages: [Page], index: Binding<Int>, onFinish: @escaping (OnboardingResult) -> Void) {
-        self.init(pages: pages, index: index, onFinish: onFinish) { _ in EmptyView() }
+        self.init(pages: pages, index: index, onFinish: onFinish, accessory: { _ in EmptyView() }, screen: { _ in EmptyView() })
     }
 }

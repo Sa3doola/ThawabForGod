@@ -14,9 +14,15 @@ import SwiftUI
 struct OnboardingStepPanel: View {
     let page: OnboardingPage
     let viewModel: OnboardingViewModel
+    let coordinator: OnboardingCoordinator
+    @Binding var ripple: ThemeRippleEvent?
 
     var body: some View {
         switch page.kind {
+        case .languageFormat:
+            LanguageFormatPanel(viewModel: viewModel, coordinator: coordinator)
+        case .theme:
+            ThemePanel(viewModel: viewModel, ripple: $ripple)
         case .welcome:
             WelcomePromises()
         case .location:
@@ -28,8 +34,8 @@ struct OnboardingStepPanel: View {
             NotificationsPanel(viewModel: viewModel)
         case .loginItem:
             LoginItemPanel(viewModel: viewModel)
-        case .languageFormat, .theme, .feature, .widgets, .ready:
-            // Showcases for now; the settings pages get their controls in O4.
+        case .feature, .widgets, .ready:
+            // Showcases for now; O6–O8 give them their own.
             EmptyView()
         }
     }

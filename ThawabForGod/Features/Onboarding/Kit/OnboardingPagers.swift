@@ -16,10 +16,13 @@ import SwiftUI
 /// horizontal offset under right-to-left — measured on the simulator, +100 from the leading edge
 /// of a 400-point frame lands at x = 280 — so the kit's `page - index` already puts the next
 /// page on the left in Arabic. Flipping it again would slide every page in against its swipe.
-struct OnboardingScreenshotPager<Page: OnboardingFlowPage>: View {
+struct OnboardingScreenshotPager<Page: OnboardingFlowPage, Screen: View>: View {
     let context: OnboardingContext<Page>
     var spacing: CGFloat = 12
     var zoomsInside = false
+    /// A live screen drawn over the page's screenshot, for pages whose frame shows the app
+    /// itself rather than a picture of it (the Settings phase's mini Home).
+    @ViewBuilder var screen: (Page) -> Screen
 
     @Environment(\.theme) private var theme
 
@@ -46,14 +49,16 @@ struct OnboardingScreenshotPager<Page: OnboardingFlowPage>: View {
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder
     private func screen(for page: Page) -> some View {
-        if let screenshot = page.screenshotImage {
-            screenshot
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-        } else {
-            theme.background
+        ZStack {
+            if let screenshot = page.screenshotImage {
+                screenshot
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                theme.background
+            }
+            screen(page)
         }
     }
 }
@@ -119,5 +124,11 @@ struct OnboardingTextPager<Page: OnboardingFlowPage>: View {
         case .trailing: .trailing
         default: .center
         }
+    }
+}
+
+extension OnboardingScreenshotPager where Screen == EmptyView {
+    init(context: OnboardingContext<Page>, spacing: CGFloat = 12, zoomsInside: Bool = false) {
+        self.init(context: context, spacing: spacing, zoomsInside: zoomsInside) { _ in EmptyView() }
     }
 }

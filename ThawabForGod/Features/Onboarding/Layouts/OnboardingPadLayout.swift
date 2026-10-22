@@ -11,7 +11,7 @@ import SwiftUI
 ///
 /// Regular width, not "iPad": an iPhone Pro Max in landscape lands here too, with its own
 /// screenshots in a phone mockup.
-struct OnboardingPadLayout<Page: OnboardingFlowPage, Accessory: View>: View {
+struct OnboardingPadLayout<Page: OnboardingFlowPage, Accessory: View, Screen: View>: View {
     let pages: [Page]
     let device: OnboardingDevice
     @Binding var index: Int
@@ -19,6 +19,8 @@ struct OnboardingPadLayout<Page: OnboardingFlowPage, Accessory: View>: View {
     /// What the page asks, under its copy: the location buttons, the method pickers. Empty for a
     /// page that only shows.
     @ViewBuilder let accessory: (Page) -> Accessory
+    /// A live screen in the device frame for this page, over its screenshot.
+    @ViewBuilder let screen: (Page) -> Screen
 
     @Environment(\.theme) private var theme
 
@@ -114,7 +116,7 @@ struct OnboardingPadLayout<Page: OnboardingFlowPage, Accessory: View>: View {
 
     private func deviceMockup(_ context: OnboardingContext<Page>) -> some View {
         OnboardingDeviceFrame(device: device) {
-            OnboardingScreenshotPager(context: context, spacing: AppSpacing.xl, zoomsInside: true)
+            OnboardingScreenshotPager(context: context, spacing: AppSpacing.xl, zoomsInside: true, screen: screen)
         }
         .appElevation(.popover)
     }

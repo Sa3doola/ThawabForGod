@@ -8,13 +8,15 @@ import SwiftUI
 /// The Mac layout: a MacBook that zooms toward each feature, in a rounded card with the copy
 /// beneath it. Drawn as a view here; the floating, borderless window that will host it for the
 /// Features phase is O7's (plan D6, K7), declared in `ThawabForGodApp` rather than here.
-struct OnboardingMacLayout<Page: OnboardingFlowPage, Accessory: View>: View {
+struct OnboardingMacLayout<Page: OnboardingFlowPage, Accessory: View, Screen: View>: View {
     let pages: [Page]
     @Binding var index: Int
     let onFinish: (OnboardingResult) -> Void
     /// What the page asks, under its copy: the location buttons, the method pickers. Empty for a
     /// page that only shows.
     @ViewBuilder let accessory: (Page) -> Accessory
+    /// A live screen in the device frame for this page, over its screenshot.
+    @ViewBuilder let screen: (Page) -> Screen
 
     @Environment(\.theme) private var theme
 
@@ -81,11 +83,14 @@ struct OnboardingMacLayout<Page: OnboardingFlowPage, Accessory: View>: View {
             ZStack {
                 ForEach(Array(context.pages.enumerated()), id: \.element.id) { position, page in
                     let isActive = position == context.index
-                    page.screenshotImage?
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .onboardingSpotlight(isActive ? context.shot : .whole, reduceMotion: context.reduceMotion)
-                        .opacity(isActive ? 1 : 0)
+                    ZStack {
+                        page.screenshotImage?
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                        screen(page)
+                    }
+                    .onboardingSpotlight(isActive ? context.shot : .whole, reduceMotion: context.reduceMotion)
+                    .opacity(isActive ? 1 : 0)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
