@@ -22,13 +22,52 @@ nonisolated enum PermissionOutcome: Sendable, Equatable {
 /// step machine trivial to assert against in a test.
 nonisolated struct OnboardingState: Equatable, Sendable {
     var step: OnboardingStep = .welcome
-    var config: CalculationConfig = .default
     var location: PermissionOutcome = .notRequested
     var notifications: PermissionOutcome = .notRequested
 
-    /// Where the user is, once it is known — from the device if permission was granted, or
-    /// typed in by hand if it was not.
-    var coordinates: Coordinates?
+    /// The choices made so far, and which were made (plan D5).
+    var draft = OnboardingDraft()
+
+    /// The page on screen, by its catalog id — what a relaunch resumes on (plan D4).
+    var pageID: String?
+
+    /// The method a reader who picks none gets: the one most common in their region.
+    var recommendedMethod: PrayerCalculationMethod = CalculationConfig.default.method
+
+    init(
+        step: OnboardingStep = .welcome,
+        config: CalculationConfig? = nil,
+        coordinates: Coordinates? = nil
+    ) {
+        self.step = step
+        if let config {
+            recommendedMethod = config.method
+            if config.madhab != CalculationConfig.default.madhab { draft.set(madhab: config.madhab) }
+        }
+        if let coordinates { draft.set(coordinates: coordinates) }
+    }
+
+    /// The calculation the app will use: what the reader picked, or the region's recommendation.
+    /// Read and written through the draft, so a pick is recorded as touched.
+    var config: CalculationConfig {
+        get {
+            CalculationConfig(
+                method: draft.method ?? recommendedMethod,
+                madhab: draft.madhab ?? CalculationConfig.default.madhab
+            )
+        }
+        set {
+            if newValue.method != config.method { draft.set(method: newValue.method) }
+            if newValue.madhab != config.madhab { draft.set(madhab: newValue.madhab) }
+        }
+    }
+
+    /// Where the user is, once it is known — from the device if permission was granted, a city,
+    /// or typed in by hand.
+    var coordinates: Coordinates? {
+        get { draft.coordinates }
+        set { if let newValue { draft.set(coordinates: newValue) } }
+    }
 
     /// Whether the app has a usable position by any route.
     var hasLocation: Bool { coordinates != nil }
@@ -43,7 +82,9 @@ nonisolated struct OnboardingState: Equatable, Sendable {
 /// to Arabic in iOS Settings keep seeing English: the language they never chose had been
 /// pinned at first launch and there is no Settings screen yet to unpin it. Leaving these unset
 /// lets `LocalizationManager` and `ThemeManager` fall back to the device each launch, which is
-/// what a user who has expressed nothing should get.
+/// what a user who has expressed nothing should get. (The redesigned onboarding does ask about
+/// digits, accent and appearance; those travel in `OnboardingDraft` and are written only when
+/// touched — see `CompleteOnboardingUseCase`.)
 nonisolated struct OnboardingSeed: Equatable, Sendable {
     let config: CalculationConfig
     let coordinates: Coordinates?
