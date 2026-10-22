@@ -16,7 +16,16 @@ nonisolated enum SettingsKey: String, CaseIterable, Sendable {
     case clockFormat
 
     // Seeded by onboarding, read from then on by prayer times, Settings and the reminders.
+    /// Legacy: the first onboarding's completion flag. Read once and migrated to
+    /// `onboardingSeenVersion` 1; never written any more.
     case onboardingCompleted
+    /// The onboarding version the reader last finished (a whole number, stored as a double).
+    /// Flow state rather than a preference; written last, when a run ends.
+    case onboardingSeenVersion
+    /// The page id to resume on after the language step sends the reader to the Settings app,
+    /// which relaunches the process. A *cache* the user never chose, like `lastKnownLatitude`:
+    /// written only on the way out to Settings, and cleared when the run ends.
+    case onboardingResumePage
     case calculationMethod
     case asrMadhab
     case latitude

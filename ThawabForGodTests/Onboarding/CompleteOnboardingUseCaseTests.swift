@@ -7,6 +7,7 @@ import Foundation
 import Testing
 @testable import ThawabForGod
 
+@MainActor
 struct CompleteOnboardingUseCaseTests {
 
     private func state(
@@ -63,7 +64,7 @@ struct OnboardingRepositoryTests {
     @Test func completingWritesValuesThatReadBack() {
         let (repository, _) = makeRepository()
 
-        repository.completeOnboarding(with: seed)
+        repository.completeOnboarding(with: seed, version: 1)
 
         #expect(repository.hasCompletedOnboarding)
         #expect(repository.seededConfig == CalculationConfig(method: .singapore, madhab: .hanafi))
@@ -81,7 +82,7 @@ struct OnboardingRepositoryTests {
     @Test func onboardingDoesNotPinPreferencesTheUserWasNeverAsked() {
         let (repository, store) = makeRepository()
 
-        repository.completeOnboarding(with: seed)
+        repository.completeOnboarding(with: seed, version: 1)
 
         #expect(store.string(for: .numberSystem) == nil)
         #expect(store.string(for: .accentPalette) == nil)
@@ -97,7 +98,7 @@ struct OnboardingRepositoryTests {
     @Test func afterOnboardingTheManagersStillFollowTheDevice() {
         let (repository, store) = makeRepository()
 
-        repository.completeOnboarding(with: seed)
+        repository.completeOnboarding(with: seed, version: 1)
 
         let localization = LocalizationManager(
             settingsStore: store,
@@ -116,7 +117,8 @@ struct OnboardingRepositoryTests {
         let (repository, _) = makeRepository()
 
         repository.completeOnboarding(
-            with: OnboardingSeed(config: .default, coordinates: nil)
+            with: OnboardingSeed(config: .default, coordinates: nil),
+            version: 1
         )
 
         #expect(repository.hasCompletedOnboarding)
@@ -131,7 +133,8 @@ struct OnboardingRepositoryTests {
             with: OnboardingSeed(
                 config: .default,
                 coordinates: Coordinates(latitude: 0, longitude: 0)
-            )
+            ),
+            version: 1
         )
 
         #expect(repository.seededCoordinates == Coordinates(latitude: 0, longitude: 0))

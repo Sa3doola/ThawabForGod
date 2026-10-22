@@ -48,20 +48,33 @@ final class MockLocationService: LocationService {
 /// The protocol is `nonisolated` because production writes go through a `nonisolated` store.
 nonisolated final class SpyOnboardingRepository: OnboardingRepositoring, @unchecked Sendable {
     private(set) var savedSeed: OnboardingSeed?
-    private var completed: Bool
+    private(set) var savedVersion: Int?
+    private(set) var resumePageID: String?
+    private(set) var migrationCount = 0
+    private var version: Int
 
-    init(hasCompletedOnboarding: Bool = false) {
-        self.completed = hasCompletedOnboarding
+    init(hasCompletedOnboarding: Bool = false, seenVersion: Int? = nil) {
+        self.version = seenVersion ?? (hasCompletedOnboarding ? 1 : 0)
     }
 
-    var hasCompletedOnboarding: Bool { completed }
+    var seenVersion: Int { version }
 
     var seededConfig: CalculationConfig? { savedSeed?.config }
 
     var seededCoordinates: Coordinates? { savedSeed?.coordinates }
 
-    func completeOnboarding(with seed: OnboardingSeed) {
+    func saveResumePage(_ pageID: String) {
+        resumePageID = pageID
+    }
+
+    func migrateLegacyCompletionFlag() {
+        migrationCount += 1
+    }
+
+    func completeOnboarding(with seed: OnboardingSeed, version: Int) {
         savedSeed = seed
-        completed = true
+        resumePageID = nil
+        savedVersion = version
+        self.version = version
     }
 }
