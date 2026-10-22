@@ -672,6 +672,12 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case onboardingBack = "onboarding_back"
     case onboardingSkip = "onboarding_skip"
     case onboardingFinish = "onboarding_finish"
+    case onboardingClose = "onboarding_close"
+    case onboardingPageOf = "onboarding_page_of"
+    case onboardingPhaseSettings = "onboarding_phase_settings"
+    case onboardingPhasePermissions = "onboarding_phase_permissions"
+    case onboardingPhaseFeatures = "onboarding_phase_features"
+    case onboardingPhaseRailLabel = "onboarding_phase_rail_label"
 
     // MARK: Tips
 

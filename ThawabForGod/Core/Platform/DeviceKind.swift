@@ -22,4 +22,13 @@ enum DeviceKind {
         false
         #endif
     }
+
+    /// The Mac build, for content that was captured on a Mac — onboarding's screenshots.
+    static var isMac: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
 }

@@ -17,6 +17,8 @@ protocol OnboardingFlowPage: Identifiable {
     /// screen rather than a placeholder image.
     var screenshot: Image? { get }
     var zoom: OnboardingZoom { get }
+    /// Which segment of the phase rail this page fills. `nil` for Welcome and Ready.
+    var phase: OnboardingPhase? { get }
 }
 
 /// How the device mockup zooms in on a page. Replaced by the camera's `OnboardingFocus` in O2.
@@ -72,4 +74,8 @@ struct OnboardingContext<Page: OnboardingFlowPage> {
     var showsSkipButton: Bool { configuration.allowsSkip && !isLast }
     /// The zoom is decorative, so Reduce Motion drops it.
     var zoom: OnboardingZoom { reduceMotion ? .none : page.zoom }
+    /// How full each phase's segment of the rail is. Empty when no page names a phase.
+    var phaseProgress: [OnboardingPhase: Double] {
+        OnboardingPhase.progress(phases: pages.map(\.phase), at: index)
+    }
 }

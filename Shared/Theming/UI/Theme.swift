@@ -17,6 +17,11 @@ nonisolated struct Theme: Equatable, Sendable {
     var success: Color
     var warning: Color
     var danger: Color
+    /// The device mockups onboarding draws its pages in. Hardware is the same colour in every
+    /// accent, so these never follow the accent, and `onDayRamp` leaves them alone.
+    var deviceBezel: Color
+    var deviceBezelEdge: Color
+    var macAluminum: Color
 
     /// Builds the palette, letting the user's accent choice override the default accent.
     init(accent palette: AccentPalette = .fallback) {
@@ -30,6 +35,9 @@ nonisolated struct Theme: Equatable, Sendable {
         self.success = AppColor.success
         self.warning = AppColor.warning
         self.danger = AppColor.danger
+        self.deviceBezel = AppColor.deviceBezel
+        self.deviceBezelEdge = AppColor.deviceBezelEdge
+        self.macAluminum = AppColor.macAluminum
     }
 
     /// The same palette, inverted onto the day ramp.

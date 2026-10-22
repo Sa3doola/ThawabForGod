@@ -23,6 +23,12 @@ nonisolated enum AppColor {
     static let warning = Color("Colors/Warning", bundle: .main)
     static let danger = Color("Colors/Danger", bundle: .main)
 
+    /// The onboarding device mockups: a phone or tablet's black bezel, the hairline around it,
+    /// and a MacBook's lid and base.
+    static let deviceBezel = Color("Colors/DeviceBezel", bundle: .main)
+    static let deviceBezelEdge = Color("Colors/DeviceBezelEdge", bundle: .main)
+    static let macAluminum = Color("Colors/MacAluminum", bundle: .main)
+
     static func accent(_ palette: AccentPalette) -> Color {
         Color("Accents/\(palette.assetName)", bundle: .main)
     }
