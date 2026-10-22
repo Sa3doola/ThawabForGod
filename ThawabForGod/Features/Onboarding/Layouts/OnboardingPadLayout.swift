@@ -131,3 +131,26 @@ struct OnboardingPadLayout<Page: OnboardingFlowPage>: View {
         .accessibilityHidden(true)
     }
 }
+
+// MARK: - Previews
+
+#if DEBUG
+private func padPreview(_ variant: OnboardingPreviewVariant) -> some View {
+    OnboardingPreviewHost(variant) { index in
+        OnboardingPadLayout(
+            pages: OnboardingContent.preview.pad,
+            device: .pad,
+            index: index,
+            onFinish: { _ in }
+        )
+    }
+}
+
+#Preview("iPad landscape · English", traits: .fixedLayout(width: 1376, height: 1032)) { padPreview(.english) }
+#Preview("iPad landscape · English dark", traits: .fixedLayout(width: 1376, height: 1032)) { padPreview(.englishDark) }
+#Preview("iPad landscape · Arabic", traits: .fixedLayout(width: 1376, height: 1032)) { padPreview(.arabic) }
+#Preview("iPad landscape · Arabic dark", traits: .fixedLayout(width: 1376, height: 1032)) { padPreview(.arabicDark) }
+#Preview("iPad portrait · English", traits: .fixedLayout(width: 1032, height: 1376)) { padPreview(.english) }
+#Preview("iPad portrait · Arabic dark", traits: .fixedLayout(width: 1032, height: 1376)) { padPreview(.arabicDark) }
+#Preview("iPad · Reduce Motion", traits: .fixedLayout(width: 1376, height: 1032)) { padPreview(.reducedMotion) }
+#endif

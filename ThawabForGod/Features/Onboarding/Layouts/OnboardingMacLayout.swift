@@ -27,10 +27,6 @@ struct OnboardingMacLayout<Page: OnboardingFlowPage>: View {
                     .onboardingDeviceZoom(context)
 
                 VStack(spacing: 20) {
-                    if !context.phaseProgress.isEmpty {
-                        OnboardingPhaseRail(context: context)
-                            .frame(maxWidth: 360)
-                    }
                     OnboardingTextPager(
                         context: context,
                         style: .fade,
@@ -38,6 +34,13 @@ struct OnboardingMacLayout<Page: OnboardingFlowPage>: View {
                         subtitleStyle: .title3
                     )
                     .onboardingBlurPulse(trigger: context.index, radius: 15, isEnabled: !context.reduceMotion)
+
+                    // Below the copy rather than above it: the top of this panel is where the
+                    // zoomed MacBook fades out, and a rail drawn there sits on the screenshot.
+                    if !context.phaseProgress.isEmpty {
+                        OnboardingPhaseRail(context: context)
+                            .frame(maxWidth: 360)
+                    }
 
                     OnboardingPageIndicator(count: context.pages.count, index: context.index)
 
@@ -92,3 +95,20 @@ struct OnboardingMacLayout<Page: OnboardingFlowPage>: View {
             .padding(.bottom, -50)
     }
 }
+
+// MARK: - Previews
+
+#if DEBUG
+private func macPreview(_ variant: OnboardingPreviewVariant) -> some View {
+    OnboardingPreviewHost(variant) { index in
+        OnboardingMacLayout(pages: OnboardingContent.preview.mac, index: index, onFinish: { _ in })
+            .padding(40)
+    }
+}
+
+#Preview("Mac · English", traits: .sizeThatFitsLayout) { macPreview(.english) }
+#Preview("Mac · English dark", traits: .sizeThatFitsLayout) { macPreview(.englishDark) }
+#Preview("Mac · Arabic", traits: .sizeThatFitsLayout) { macPreview(.arabic) }
+#Preview("Mac · Arabic dark", traits: .sizeThatFitsLayout) { macPreview(.arabicDark) }
+#Preview("Mac · Reduce Motion", traits: .sizeThatFitsLayout) { macPreview(.reducedMotion) }
+#endif

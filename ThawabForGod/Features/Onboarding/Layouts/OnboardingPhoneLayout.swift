@@ -81,3 +81,31 @@ struct OnboardingPhoneLayout<Page: OnboardingFlowPage>: View {
         }
     }
 }
+
+// MARK: - Previews
+
+#if DEBUG
+private func phonePreview(_ variant: OnboardingPreviewVariant) -> some View {
+    OnboardingPreviewHost(variant) { index in
+        OnboardingPhoneLayout(
+            pages: OnboardingContent.preview.phone,
+            device: .phone,
+            index: index,
+            onFinish: { _ in }
+        )
+    }
+}
+
+#Preview("iPhone · English", traits: .fixedLayout(width: 402, height: 874)) { phonePreview(.english) }
+#Preview("iPhone · English dark", traits: .fixedLayout(width: 402, height: 874)) { phonePreview(.englishDark) }
+#Preview("iPhone · Arabic", traits: .fixedLayout(width: 402, height: 874)) { phonePreview(.arabic) }
+#Preview("iPhone · Arabic dark", traits: .fixedLayout(width: 402, height: 874)) { phonePreview(.arabicDark) }
+#Preview("iPhone · Reduce Motion", traits: .fixedLayout(width: 402, height: 874)) { phonePreview(.reducedMotion) }
+
+/// An iPad in Slide Over: the phone arrangement, the iPad's screenshots (K5).
+#Preview("iPad in Slide Over", traits: .fixedLayout(width: 375, height: 1024)) {
+    OnboardingPreviewHost(.english) { index in
+        OnboardingPhoneLayout(pages: OnboardingContent.preview.pad, device: .pad, index: index, onFinish: { _ in })
+    }
+}
+#endif

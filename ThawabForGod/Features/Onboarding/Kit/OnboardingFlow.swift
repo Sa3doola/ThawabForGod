@@ -21,7 +21,7 @@ struct OnboardingFlow<Page: OnboardingFlowPage, Content: View>: View {
     @ViewBuilder let content: (OnboardingContext<Page>) -> Content
 
     @Environment(\.onboardingConfiguration) private var configuration
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(LocalizationManager.self) private var l10n
     @State private var didFinish = false
@@ -44,6 +44,10 @@ struct OnboardingFlow<Page: OnboardingFlowPage, Content: View>: View {
                 .sensoryFeedback(.selection, trigger: index) { _, _ in configuration.hapticsEnabled }
                 .accessibilityAction(.escape) { if context.showsBackButton { goBack() } }
         }
+    }
+
+    private var reduceMotion: Bool {
+        systemReducesMotion || configuration.reducesMotion
     }
 
     private var animation: Animation {

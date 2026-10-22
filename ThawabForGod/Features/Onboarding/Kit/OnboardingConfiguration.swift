@@ -29,6 +29,11 @@ nonisolated struct OnboardingConfiguration: Sendable {
 
     // MARK: Motion
 
+    /// Takes the Reduce Motion path whatever the system says. The system setting is read-only in
+    /// the environment, so this is how a preview — and a UI test — reaches that path. It can only
+    /// add reduction, never remove it: with the system setting on, motion stays reduced.
+    var reducesMotion = false
+
     /// Page changes: the screenshot slide, the copy, the indicator.
     var animation: Animation = .interpolatingSpring(duration: 0.64, bounce: 0)
     /// The device zoom. Slightly slower than `animation`, so the zoom settles just after the page

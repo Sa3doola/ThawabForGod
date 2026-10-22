@@ -11,21 +11,21 @@ import SwiftUI
 /// With `zoomsInside` (the iPad layout) the active screenshot zooms within the screen instead of
 /// the whole device scaling.
 ///
-/// **The slide follows the reading direction (K6).** `offset(x:)` is in absolute screen points —
-/// it does not mirror — so the kit's `page - index` put the next page on the right in Arabic too,
-/// sliding in against the swipe that summoned it. The sign flips under right-to-left.
+/// **The slide already follows the reading direction (K6, checked rather than assumed).** The
+/// plan expected `offset(x:)` to need its sign flipped in Arabic. It does not: SwiftUI mirrors a
+/// horizontal offset under right-to-left — measured on the simulator, +100 from the leading edge
+/// of a 400-point frame lands at x = 280 — so the kit's `page - index` already puts the next
+/// page on the left in Arabic. Flipping it again would slide every page in against its swipe.
 struct OnboardingScreenshotPager<Page: OnboardingFlowPage>: View {
     let context: OnboardingContext<Page>
     var spacing: CGFloat = 12
     var zoomsInside = false
 
     @Environment(\.theme) private var theme
-    @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
-            let direction: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
             ZStack {
                 ForEach(Array(context.pages.enumerated()), id: \.element.id) { position, page in
                     let zoom = position == context.index && zoomsInside ? context.zoom : .none
@@ -36,7 +36,7 @@ struct OnboardingScreenshotPager<Page: OnboardingFlowPage>: View {
                             $0.scaleEffect(zoom.scale, anchor: zoom.clampedAnchor)
                         }
                         .clipped()
-                        .offset(x: CGFloat(position - context.index) * (size.width + spacing) * direction)
+                        .offset(x: CGFloat(position - context.index) * (size.width + spacing))
                 }
             }
         }
@@ -76,17 +76,16 @@ struct OnboardingTextPager<Page: OnboardingFlowPage>: View {
     var alignment: HorizontalAlignment = .center
 
     @Environment(\.theme) private var theme
-    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(LocalizationManager.self) private var l10n
 
     var body: some View {
-        // `visualEffect`'s offset is in absolute points too, so it flips like the screenshots'.
-        let direction: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
+        // `visualEffect`'s offset mirrors under right-to-left like `offset(x:)` (measured the
+        // same way), so the copy slides with the screenshots without a sign of its own.
         ZStack {
             ForEach(Array(context.pages.enumerated()), id: \.element.id) { position, page in
                 let isActive = position == context.index
                 let slides = style == .slide && !context.reduceMotion
-                let offsetFactor = slides ? CGFloat(position - context.index) * direction : 0
+                let offsetFactor = slides ? CGFloat(position - context.index) : 0
 
                 VStack(alignment: alignment, spacing: AppSpacing.sm) {
                     Text(l10n.string(page.title))
