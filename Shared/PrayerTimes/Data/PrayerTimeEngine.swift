@@ -89,11 +89,32 @@ nonisolated private extension Coordinates {
 
 nonisolated private extension CalculationConfig {
     /// Adhan exposes its presets only through `CalculationMethod.params`, so the method is
-    /// resolved first and the madhab layered on top.
+    /// resolved first and the madhab and the reader's corrections layered on top.
+    ///
+    /// The corrections go into `adjustments`, **never** `methodAdjustments`: the latter belongs to
+    /// the preset (several methods carry their own offsets there) and overwriting it would quietly
+    /// change the method. Adhan adds both and then rounds to the minute, and `SunnahTimes` builds
+    /// the next day from these same parameters, so the night divides between the *corrected*
+    /// Maghrib and the *corrected* Fajr.
     var adhanParameters: Adhan.CalculationParameters {
         var parameters = method.adhanMethod.params
         parameters.madhab = madhab.adhanMadhab
+        parameters.adjustments = adjustments.adhanAdjustments
         return parameters
+    }
+}
+
+nonisolated private extension PrayerTimeAdjustments {
+    /// Sunrise is always zero: it is not adjustable.
+    var adhanAdjustments: Adhan.PrayerAdjustments {
+        Adhan.PrayerAdjustments(
+            fajr: minutes(for: .fajr),
+            sunrise: 0,
+            dhuhr: minutes(for: .dhuhr),
+            asr: minutes(for: .asr),
+            maghrib: minutes(for: .maghrib),
+            isha: minutes(for: .isha)
+        )
     }
 }
 

@@ -38,7 +38,11 @@ final class PrayerCalculationSettingsViewModel {
 
     /// Whether anything has been moved off the defaults — what the reset row is enabled by.
     var hasChoices: Bool {
-        calculation.config != .default
+        // Against the recommendation, which is what a reset now lands on: comparing with the
+        // global `.default` would offer a reset to a reader who had never chosen anything.
+        let recommended = CalculationConfig.recommended()
+        return calculation.config.method != recommended.method
+            || calculation.config.madhab != recommended.madhab
     }
 
     func reset() {

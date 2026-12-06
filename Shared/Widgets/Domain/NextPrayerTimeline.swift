@@ -49,7 +49,7 @@ nonisolated struct NextPrayerTimeline: Sendable {
             return [NextPrayerSnapshot(date: now, content: .noLocation, style: style)]
         }
 
-        let config = settingsStore.storedCalculationConfig ?? .default
+        let config = settingsStore.effectiveCalculationConfig()
 
         guard let today = try? schedule.schedule(for: coordinates, date: now, config: config) else {
             return [NextPrayerSnapshot(date: now, content: .notComputable, style: style)]

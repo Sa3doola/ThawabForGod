@@ -703,7 +703,7 @@ final class AppContainer {
         }
 
         let settings = CalculationSettings(
-            config: onboardingRepository.seededConfig ?? .default,
+            config: settingsStore.effectiveCalculationConfig(),
             settingsStore: settingsStore
         )
         cachedCalculationSettings = settings

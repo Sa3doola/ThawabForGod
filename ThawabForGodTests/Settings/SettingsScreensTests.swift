@@ -47,7 +47,8 @@ struct SettingsScreensTests {
             timeFormatting: LocaleTimeFormattingService(),
             language: language
         )
-        let calculation = CalculationSettings(config: .default, settingsStore: store)
+        // What the composition root does: an empty store means the region's recommendation.
+        let calculation = CalculationSettings(config: store.effectiveCalculationConfig(), settingsStore: store)
         let reminders = ReminderPreferences(settingsStore: store)
         let notifications = MockNotificationService(status: .authorized)
         let tips = SpyTipsService()
@@ -408,7 +409,9 @@ struct SettingsScreensTests {
 
         #expect(context.screens.prayerCalculation.hasChoices == false)
 
-        context.screens.prayerCalculation.method = .karachi
+        // Any method but the one this machine's region recommends, so the test holds everywhere.
+        let recommended = CalculationConfig.recommended().method
+        context.screens.prayerCalculation.method = recommended == .karachi ? .egyptian : .karachi
 
         #expect(context.screens.prayerCalculation.hasChoices)
     }
@@ -425,8 +428,9 @@ struct SettingsScreensTests {
 
         context.screens.prayerCalculation.reset()
 
-        #expect(context.screens.prayerCalculation.method == CalculationConfig.default.method)
-        #expect(context.screens.prayerCalculation.madhab == CalculationConfig.default.madhab)
+        // The region's recommendation, which is what an unset pair means everywhere.
+        #expect(context.screens.prayerCalculation.method == CalculationConfig.recommended().method)
+        #expect(context.screens.prayerCalculation.madhab == CalculationConfig.recommended().madhab)
         #expect(context.store.string(for: .calculationMethod) == nil)
         #expect(context.store.string(for: .asrMadhab) == nil)
     }
@@ -441,7 +445,7 @@ struct SettingsScreensTests {
 
         context.screens.prayerCalculation.reset()
 
-        #expect(context.calculation.config == .default)
+        #expect(context.calculation.config == .recommended())
     }
 }
 

@@ -53,6 +53,8 @@ final class CalculationSettings {
     func reset() {
         settingsStore.set(nil as String?, for: .calculationMethod)
         settingsStore.set(nil as String?, for: .asrMadhab)
-        config = .default
+        // What an unset pair means everywhere: the region's recommendation, with the reader's
+        // corrections kept, since this resets the method and madhab and nothing else.
+        config = settingsStore.effectiveCalculationConfig()
     }
 }

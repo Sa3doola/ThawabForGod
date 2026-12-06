@@ -32,9 +32,9 @@ struct AppReminderInputs: ReminderInputsProviding {
     func currentInputs() async -> ReminderInputs {
         ReminderInputs(
             coordinates: await resolvedCoordinates(),
-            // `.default` only matters before onboarding has run, and at that point there are no
-            // coordinates either — so it never actually schedules anything.
-            config: settingsStore.storedCalculationConfig ?? .default,
+            // The same effective config Home and the widget read: the reader's choices, the
+            // region's recommendation where there are none, and their corrections either way.
+            config: settingsStore.effectiveCalculationConfig(),
             enabledPrayers: settingsStore.enabledReminderPrayers
         )
     }

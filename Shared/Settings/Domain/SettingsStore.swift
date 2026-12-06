@@ -28,6 +28,14 @@ nonisolated enum SettingsKey: String, CaseIterable, Sendable {
     case onboardingResumePage
     case calculationMethod
     case asrMadhab
+    // Per-prayer corrections in whole minutes, one key per obligatory prayer. A key exists only
+    // while its correction is non-zero: returning a prayer to its computed time removes the key
+    // rather than storing a zero. See `PrayerTimeAdjustments` and `SettingsStore+PrayerTimes`.
+    case adjustFajr
+    case adjustDhuhr
+    case adjustAsr
+    case adjustMaghrib
+    case adjustIsha
     case latitude
     case longitude
 

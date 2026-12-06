@@ -172,6 +172,36 @@ struct LocalizationManagerTests {
         }
     }
 
+    /// Pins the complete Prayer Times v2 catalog contract from PLAN §5.1. The general coverage
+    /// test catches missing translations; this one also catches a key omitted from the enum.
+    @Test(arguments: AppLanguage.allCases)
+    func prayerTimesV2KeysResolveInBothLanguages(_ language: AppLanguage) throws {
+        let keys: [L10nKey] = [
+            .todayPrayerTimesTitle, .prayerSettingsTitle, .prayerSettingsRestore,
+            .prayerSettingsRestoreConfirm, .prayerSettingsLocationSection,
+            .locationPermissionOn, .locationPermissionOff, .locationDeniedAutomaticWarning,
+            .useCurrentLocation, .pickOnMap, .chooseCity, .searchCities, .offlineCityHint,
+            .placeTimeCaption, .prayerSettingsCalculationSection, .asrMethodLabel,
+            .adjustmentsSection, .adjustmentMinutes, .notificationsSection,
+            .notificationsOn, .notificationsOff, .allowNotifications, .openSystemSettings,
+            .reminderWindowEndTitle, .reminderWindowEndBody, .prayerMonthTitle,
+            .hijriMonthOption, .gregorianMonthOption, .previousMonthAction,
+            .nextMonthAction, .nightUnavailableNote
+        ]
+        #expect(keys.count == 31)
+
+        let bundle = try catalog(for: language)
+        for key in keys {
+            let value = string(key, in: bundle, locale: language.locale)
+            #expect(!value.isEmpty, "\(key.rawValue) is empty in \(language.rawValue)")
+            #expect(value != key.rawValue, "\(key.rawValue) is missing in \(language.rawValue)")
+        }
+
+        for key in [L10nKey.placeTimeCaption, .adjustmentMinutes] {
+            #expect(string(key, in: bundle, locale: language.locale).contains("%@"))
+        }
+    }
+
     /// The manager reads from the main bundle now, so it can only speak the process's language —
     /// which is the correct behaviour, and worth pinning so nobody reintroduces a lookup.
     @Test func theManagerResolvesInTheProcessLanguage() {
