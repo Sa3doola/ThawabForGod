@@ -13,7 +13,7 @@ import Foundation
 ///     -onboardingFocusEditor phone-home -onboardingDevice phone
 ///     -onboardingReset YES -onboardingPage theme
 ///
-/// O5 adds the screenshot-mode options (fixed clock, seeded data) to the same type.
+///     -screenshotMode YES -appearance dark -onboardingOpen noor://hadith
 nonisolated struct OnboardingLaunchOptions: Equatable, Sendable {
     /// `-onboardingFocusEditor <screenshot>`: open the focus editor on that screenshot instead of
     /// the app. Looked for under the asset catalog's `Onboarding/` folder, so `Preview/phone-home`
@@ -31,6 +31,18 @@ nonisolated struct OnboardingLaunchOptions: Equatable, Sendable {
     /// for UI tests that start mid-run. Ignored if the page is not in this run.
     var startPageID: String?
 
+    /// `-screenshotMode YES`: the fixed day, place and data the onboarding screenshots are taken
+    /// in (`OnboardingScreenshotMode`). Not `-onboarding…`-prefixed, as the plan names it.
+    var screenshotMode = false
+    /// `-appearance light|dark`: with `-screenshotMode`, the appearance for this launch only.
+    var appearance: AppearanceOverride?
+    /// `-onboardingOpen noor://…`: a link to open once Home is up — how a screenshot run reaches
+    /// each screen.
+    var openLink: DeepLink?
+    /// `-onboardingSettingsRoute reminders`: a Settings screen to push after `openLink`, for the
+    /// screens no link reaches.
+    var settingsRoute: SettingsRoute?
+
     /// The options this process was launched with.
     static let current = OnboardingLaunchOptions(arguments: ProcessInfo.processInfo.arguments)
 
@@ -45,6 +57,17 @@ nonisolated struct OnboardingLaunchOptions: Equatable, Sendable {
             name.hasPrefix("Onboarding/") ? name : "Onboarding/\(name)"
         }
         startPageID = values["onboardingPage"]
+        openLink = values["onboardingOpen"].flatMap(URL.init(string:)).flatMap(DeepLink.init(url:))
+        settingsRoute = values["onboardingSettingsRoute"].flatMap(SettingsRoute.init(rawValue:))
+        // The two options the plan names without the prefix.
+        for (index, argument) in arguments.enumerated() where index + 1 < arguments.count {
+            let value = arguments[index + 1].lowercased()
+            switch argument {
+            case "-screenshotMode": screenshotMode = ["yes", "true", "1"].contains(value)
+            case "-appearance": appearance = AppearanceOverride(rawValue: value)
+            default: break
+            }
+        }
         resetsOnboarding = ["yes", "true", "1"].contains(values["onboardingReset"]?.lowercased() ?? "")
         device = switch values["onboardingDevice"]?.lowercased() {
         case "phone": .phone

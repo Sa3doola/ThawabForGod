@@ -10,7 +10,20 @@ import SwiftUI
 
 @main
 struct ThawabForGodApp: App {
-    @State private var container = AppContainer()
+    @State private var container = ThawabForGodApp.makeContainer()
+
+    /// The app's container — or, for a DEBUG `-screenshotMode` launch, one over in-memory data at
+    /// a fixed day and place (`OnboardingScreenshotMode`).
+    @MainActor
+    private static func makeContainer() -> AppContainer {
+        #if DEBUG
+        let options = OnboardingLaunchOptions.current
+        if options.screenshotMode {
+            return OnboardingScreenshotMode.makeContainer(options: options)
+        }
+        #endif
+        return AppContainer()
+    }
 
     // Both platforms want an application delegate, and for related but not identical reasons.
     // iOS needs one so it can supply a scene configuration: a Home Screen quick action arrives

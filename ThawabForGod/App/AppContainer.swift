@@ -463,7 +463,8 @@ final class AppContainer {
             settingsStore: settingsStore,
             widgets: widgets,
             fonts: QuranWidgetFontInstaller(),
-            fontURLs: [Self.bundledFontURL(named: QuranWidgetFont.fileName), Self.bundledFontURL(named: QuranWidgetFont.amiriFileName)]
+            fontURLs: [Self.bundledFontURL(named: QuranWidgetFont.fileName),
+                       Self.bundledFontURL(named: QuranWidgetFont.amiriFileName)]
                 .compactMap { $0 },
             appVersion: "\(bundleInfo?["CFBundleShortVersionString"] as? String ?? "0")(\(bundleInfo?["CFBundleVersion"] as? String ?? "0"))"
         )

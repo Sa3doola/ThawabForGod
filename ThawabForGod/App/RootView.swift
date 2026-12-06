@@ -75,6 +75,17 @@ struct RootView: View {
             .task(id: container.quranReaderSettings.enabledTranslations) {
                 await container.quranWidgetPublisher.publish()
             }
+            #if DEBUG
+            // `-onboardingOpen` / `-onboardingSettingsRoute`: a screenshot run's way to a screen.
+            .task {
+                let options = OnboardingLaunchOptions.current
+                if let link = options.openLink { container.open(link) }
+                if let route = options.settingsRoute {
+                    container.open(.settings)
+                    container.settingsCoordinator.show(route)
+                }
+            }
+            #endif
             // Widget taps and `noor://` URLs. SwiftUI delivers these straight to the view tree
             // on both platforms, so no delegate is involved — a URL that names nothing this
             // build understands decodes to `nil` and is ignored.
