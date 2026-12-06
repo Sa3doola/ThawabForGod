@@ -174,6 +174,26 @@ struct PrayerTimeAdjustmentsStorageTests {
         #expect(store.storedAdjustments.minutes(for: .asr) == 30)
     }
 
+    /// Review wave 1, finding 3: `Int(_:)` traps on these, and the read runs in the app, the
+    /// widget and every reminder refill. Not a number is no correction.
+    @Test(arguments: [Double.nan, .infinity, -.infinity])
+    func aNonFiniteStoredValueIsNoCorrection(value: Double) {
+        let store = InMemorySettingsStore()
+        store.set(value, for: .adjustAsr)
+
+        #expect(store.storedAdjustments.minutes(for: .asr) == 0)
+        #expect(store.effectiveCalculationConfig().adjustments.isZero)
+    }
+
+    /// Past `Int`'s range in either direction, which is clamped before it is converted.
+    @Test(arguments: [(1e300, 30), (-1e300, -30), (Double(Int.max), 30), (-9.3e18, -30)])
+    func anOversizedStoredValueIsClamped(value: Double, expected: Int) {
+        let store = InMemorySettingsStore()
+        store.set(value, for: .adjustIsha)
+
+        #expect(store.storedAdjustments.minutes(for: .isha) == expected)
+    }
+
     /// The corrections are not part of the method/madhab pair's all-or-nothing rule.
     @Test func storedConfigCarriesTheCorrections() {
         let store = InMemorySettingsStore()

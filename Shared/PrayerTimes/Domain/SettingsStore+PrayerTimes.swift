@@ -48,14 +48,21 @@ nonisolated extension SettingsStore {
 
     /// The reader's per-prayer corrections. `.zero` when none have been stored.
     ///
-    /// Read through `double(for:)` and rounded, then clamped, so a value written by a future
-    /// build with a wider range still lands somewhere this build can draw.
+    /// Read through `double(for:)`, then clamped and rounded **as a `Double`**, and only then
+    /// made an `Int`: `Int(_:)` traps on NaN, on infinity and on anything past `Int`'s range, and
+    /// this runs in the app, the widget and every reminder refill. So a value written by a future
+    /// build with a wider range lands somewhere this build can draw, and a value that is not a
+    /// number at all (NaN, ±∞) is read as no correction.
     var storedAdjustments: PrayerTimeAdjustments {
         var minutes: [Prayer: Int] = [:]
         for prayer in PrayerTimeAdjustments.adjustable {
             guard let key = prayer.adjustmentSettingsKey,
-                  let value = double(for: key) else { continue }
-            minutes[prayer] = Int(value.rounded())
+                  let value = double(for: key),
+                  value.isFinite else { continue }
+
+            let range = PrayerTimeAdjustments.range
+            let clamped = min(max(value, Double(range.lowerBound)), Double(range.upperBound))
+            minutes[prayer] = Int(clamped.rounded())
         }
         return PrayerTimeAdjustments(minutes)
     }

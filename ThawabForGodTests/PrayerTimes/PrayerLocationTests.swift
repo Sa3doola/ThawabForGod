@@ -221,6 +221,24 @@ struct ReminderPrayerLocationTests {
         #expect(location.coordinatesRequestCount == 0)
     }
 
+    /// Review wave 1, finding 1: the fix was asked for while automatic, and the reader picked a
+    /// city before it came back. The answer is the city.
+    @Test(.timeLimit(.minutes(1)))
+    func aCityPickedWhileAFixIsInFlightWins() async {
+        let store = InMemorySettingsStore()
+        store.recordLastKnown(riyadh)
+        let location = PausedLocationService()
+        let inputs = AppReminderInputs(location: location, settingsStore: store)
+
+        let task = Task { await inputs.currentInputs() }
+        while !location.isWaiting { await Task.yield() }
+
+        store.store(.manual(cairoPick))
+        location.resume(with: london)
+
+        #expect(await task.value.coordinates == cairo)
+    }
+
     @Test func automaticPrefersALiveFix() async {
         let store = InMemorySettingsStore()
         store.set(riyadh.latitude, for: .latitude)
@@ -255,16 +273,18 @@ struct HomePrayerLocationTests {
 
     private func makeViewModel(
         seed: Coordinates,
-        location: MockLocationService,
-        prayerLocation: PrayerLocation,
-        repository: RecordingPrayerTimeRepository
+        location: any LocationService,
+        prayerLocation: @escaping () -> PrayerLocation,
+        repository: RecordingPrayerTimeRepository,
+        reachability: (any NetworkReachability)? = nil
     ) -> HomeViewModel {
         HomeViewModel(
             useCase: GetPrayerScheduleUseCase(repository: repository, calendar: PrayerTimeFixtures.calendar),
             getLayout: HomeLayoutFixtures.getLayout(),
             coordinates: seed,
             locationService: location,
-            prayerLocation: { prayerLocation },
+            prayerLocation: prayerLocation,
+            reachability: reachability,
             hijriDates: StubHijriDateService(),
             calculation: CalculationSettings(config: .default, settingsStore: InMemorySettingsStore()),
             tips: SpyHomeTipReporter(),
@@ -281,7 +301,7 @@ struct HomePrayerLocationTests {
         let viewModel = makeViewModel(
             seed: .makkah,
             location: location,
-            prayerLocation: .manual(cairoPick),
+            prayerLocation: { .manual(cairoPick) },
             repository: repository
         )
 
@@ -306,7 +326,7 @@ struct HomePrayerLocationTests {
         let viewModel = makeViewModel(
             seed: .makkah,
             location: location,
-            prayerLocation: .automatic,
+            prayerLocation: { .automatic },
             repository: repository
         )
 
@@ -319,5 +339,98 @@ struct HomePrayerLocationTests {
 
         #expect(location.coordinatesRequestCount == 1)
         #expect(viewModel.coordinates == london)
+    }
+
+    // MARK: Transitions (review wave 1)
+
+    /// Finding 1: the city is picked while Home's fix is in flight. The fix is dropped and Home
+    /// moves onto the city.
+    @Test(.timeLimit(.minutes(1)))
+    func aCityPickedWhileHomesFixIsInFlightWins() async {
+        let store = InMemorySettingsStore()
+        let repository = RecordingPrayerTimeRepository(schedules: [today: PrayerTimeFixtures.schedule(on: today)])
+        let location = PausedLocationService()
+        let viewModel = makeViewModel(
+            seed: .makkah,
+            location: location,
+            prayerLocation: { store.prayerLocation },
+            repository: repository
+        )
+
+        let task = Task { await viewModel.start() }
+        while !location.isWaiting { await Task.yield() }
+
+        store.store(.manual(cairoPick))
+        location.resume(with: london)
+
+        while viewModel.coordinates != cairo { await Task.yield() }
+        task.cancel()
+        await task.value
+
+        #expect(!repository.requestedCoordinates.contains(london))
+        #expect(viewModel.coordinates == cairo)
+    }
+
+    /// Finding 2: offline, a switch from a named manual city back to automatic must not leave
+    /// the city's name over the automatic place's times, whether or not a fix arrives.
+    @Test(.timeLimit(.minutes(1)), arguments: [LocationAuthorization.authorized, .denied])
+    func goingAutomaticOfflineDropsTheManualCitysName(authorization: LocationAuthorization) async {
+        let store = InMemorySettingsStore()
+        store.store(.manual(cairoPick))
+        let repository = RecordingPrayerTimeRepository(schedules: [today: PrayerTimeFixtures.schedule(on: today)])
+        let location = MockLocationService(authorization: authorization, coordinatesResult: .success(london))
+        let viewModel = makeViewModel(
+            seed: cairo,
+            location: location,
+            prayerLocation: { store.prayerLocation },
+            repository: repository,
+            reachability: StubReachability(isOnline: false)
+        )
+
+        var task = Task { await viewModel.start() }
+        while viewModel.placeName == nil { await Task.yield() }
+        task.cancel()
+        await task.value
+        #expect(viewModel.placeName == "Cairo")
+
+        store.store(.automatic)
+        task = Task { await viewModel.start() }
+        // Bounded rather than `while placeName != nil`: the bug is the name staying, and a
+        // test that waits for it to go would hang instead of failing.
+        let fixPending = { authorization == .authorized && location.coordinatesRequestCount == 0 }
+        for _ in 0..<2_000 where viewModel.placeName != nil || fixPending() {
+            await Task.yield()
+        }
+        task.cancel()
+        await task.value
+
+        #expect(viewModel.placeName == nil)
+        if authorization == .authorized {
+            #expect(viewModel.coordinates == london)
+        }
+    }
+}
+
+// MARK: - Doubles
+
+/// A location service whose fix does not arrive until the test says so: the window in which the
+/// reader changes their mind.
+@MainActor
+private final class PausedLocationService: LocationService {
+    let authorization: LocationAuthorization = .authorized
+    private var pending: CheckedContinuation<Coordinates, Error>?
+
+    /// Whether a fix has been asked for and not yet answered.
+    var isWaiting: Bool { pending != nil }
+
+    func requestWhenInUseAuthorization() async -> LocationAuthorization { authorization }
+
+    func currentCoordinates() async throws -> Coordinates {
+        try await withCheckedThrowingContinuation { pending = $0 }
+    }
+
+    func resume(with coordinates: Coordinates) {
+        pending?.resume(returning: coordinates)
+        pending = nil
     }
 }

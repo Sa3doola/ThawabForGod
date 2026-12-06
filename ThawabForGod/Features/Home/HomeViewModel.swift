@@ -103,6 +103,16 @@ final class HomeViewModel {
     /// why this is the one value on the screen that is allowed to simply not arrive.
     private(set) var placeName: String?
 
+    /// What `placeName` names: the manual pick it was read from, or the point it was geocoded for.
+    /// Compared with the current place before the label is kept, so a label never outlives the
+    /// place it belongs to — a manual city's name over automatic times, say.
+    @ObservationIgnored private var placeNameSource: PlaceNameSource?
+
+    private enum PlaceNameSource: Equatable {
+        case manual(ManualPlace)
+        case geocoded(Coordinates)
+    }
+
     /// Today's Hijri date, and anything the Islamic calendar marks on it.
     ///
     /// Outside `Phase` on purpose: the times can fail to compute — the polar case — and the
@@ -282,22 +292,34 @@ final class HomeViewModel {
     /// failed reading all leave `coordinates` exactly where it was: the seeded point remains a
     /// defensible placeholder for prayer times in a way it never was for the Qibla arrow.
     private func resolveLiveLocation() async {
-        if case .manual(let place) = prayerLocation() {
-            guard place.coordinates != coordinates else { return }
-
-            coordinates = place.coordinates
-            refresh()
-            return
-        }
+        if adoptManualPick() { return }
 
         guard let locationService,
               locationService.authorization == .authorized,
-              let live = try? await locationService.currentCoordinates(),
-              live != coordinates else {
+              let live = try? await locationService.currentCoordinates() else {
             return
         }
 
-        coordinates = live
+        // Asked again after the await: a city picked while the fix was in flight wins, and the
+        // fix — which the reader has just said they do not want — is dropped.
+        if adoptManualPick() { return }
+
+        move(to: live)
+    }
+
+    /// Moves onto the manual pick if there is one. `true` when the choice is manual, whether or
+    /// not that moved anything.
+    private func adoptManualPick() -> Bool {
+        guard case .manual(let place) = prayerLocation() else { return false }
+
+        move(to: place.coordinates)
+        return true
+    }
+
+    private func move(to point: Coordinates) {
+        guard point != coordinates else { return }
+
+        coordinates = point
         refresh()
     }
 
@@ -306,17 +328,37 @@ final class HomeViewModel {
     /// Runs after the live fix so it names where the user actually is rather than where they
     /// were seeded. Nothing waits on it and nothing retries: a name that misses arrives on the
     /// next appearance of the screen, and until then the card is drawn without one.
+    ///
+    /// A label that names some other place is cleared first, **whether or not a new one can be
+    /// had**: offline, after a switch from a manual city to automatic, no label is right and the
+    /// old city's name is wrong.
     private func resolvePlaceName() async {
+        let choice = prayerLocation()
+
         // A manual pick carries its own name, which is the one the reader chose it by. No
         // request, so it shows offline too.
-        if case .manual(let place) = prayerLocation(), let name = place.name {
+        if case .manual(let place) = choice, let name = place.name {
             placeName = name
+            placeNameSource = .manual(place)
             return
         }
 
+        let point = coordinates
+        guard placeNameSource != .geocoded(point) else { return }
+
+        placeName = nil
+        placeNameSource = nil
+
         guard let placeNames, reachability?.isOnline ?? true else { return }
 
-        placeName = await placeNames.placeName(for: coordinates)
+        let name = await placeNames.placeName(for: point)
+
+        // The place can have moved while the geocoder was out, and a late name for the old point
+        // must not land on the new one.
+        guard coordinates == point, prayerLocation() == choice else { return }
+
+        placeName = name
+        placeNameSource = name == nil ? nil : .geocoded(point)
     }
 
     /// Lets the reader finish writing its position, then reads the card and the chips.

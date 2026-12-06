@@ -42,10 +42,8 @@ struct AppReminderInputs: ReminderInputsProviding {
     }
 
     private func resolvedCoordinates() async -> Coordinates? {
-        let place = settingsStore.prayerPlace
-
-        if let place, place.isManual {
-            return place.coordinates
+        if let manual = manualCoordinates() {
+            return manual
         }
 
         // Asked only when already granted: `currentCoordinates()` on an undetermined permission
@@ -53,13 +51,22 @@ struct AppReminderInputs: ReminderInputsProviding {
         // not a thing a background refresh may do.
         if location.authorization == .authorized,
            let live = try? await location.currentCoordinates() {
-            return live
+            // The store is read again after the await: a city picked while the fix was in flight
+            // wins, and the fix is dropped.
+            return manualCoordinates() ?? live
         }
 
-        // An automatic place is `bestKnownCoordinates`, not `storedCoordinates`: a user who has
-        // travelled since onboarding and whose fix has just failed is better served by where the
-        // app last saw them than by where they said they were months ago. `CoreLocationService`
-        // keeps that cache; nothing here writes it.
-        return place?.coordinates
+        // Read now rather than before the await, for the same reason. An automatic place is
+        // `bestKnownCoordinates`, not `storedCoordinates`: a user who has travelled since
+        // onboarding and whose fix has just failed is better served by where the app last saw
+        // them than by where they said they were months ago. `CoreLocationService` keeps that
+        // cache; nothing here writes it.
+        return settingsStore.prayerPlace?.coordinates
+    }
+
+    /// The manual pick's point, or `nil` when the place is automatic.
+    private func manualCoordinates() -> Coordinates? {
+        guard let place = settingsStore.prayerPlace, place.isManual else { return nil }
+        return place.coordinates
     }
 }
