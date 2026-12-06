@@ -18,7 +18,6 @@ nonisolated struct PersistenceController: Sendable {
     static let schema = Schema([
         TasbihSessionModel.self,
         RecentActivityRecord.self,
-        PrayerCompletionRecord.self,
         HadithBookmarkRecord.self,
         HadithReadingPositionRecord.self,
         HadithMemorizationRecord.self,

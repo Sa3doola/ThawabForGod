@@ -58,8 +58,8 @@ enum OnboardingScreenshotMode {
         return container
     }
 
-    /// Two bookmarks, a reading position on page 50 (3:1, where Āl ʿImrān opens), recent
-    /// activity, and three of today's prayers marked done.
+    /// Two bookmarks, a reading position on page 50 (3:1, where Āl ʿImrān opens), and recent
+    /// activity.
     @MainActor
     private static func seed(_ container: AppContainer) async {
         container.quranUserData.setBookmarked(true, ayah: VerseReference(surah: 2, verse: 255))
@@ -73,9 +73,6 @@ enum OnboardingScreenshotMode {
         await container.recentActivity.record(RecentActivity(
             kind: .adhkar, subject: "morning", progressValue: 8, progressTotal: 24, occurredAt: instant
         ))
-        for prayer: Prayer in [.fajr, .dhuhr, .asr] {
-            try? await container.prayerTracker.setCompleted(true, of: prayer, on: instant)
-        }
     }
 }
 

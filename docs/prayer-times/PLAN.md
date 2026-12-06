@@ -187,7 +187,7 @@ Triggers: **apply**, **launch**, **foreground**, **language change**, **BG task*
 | Row | `PrayerMonthDay(date, hijri, schedule?)`. `nil` → "—" | same |
 | Next / prev | `HijriMonthKey.next/previous`, clamped to 1318…1500 (buttons disabled at the ends) | `date(byAdding: .month, ±1)` (Dec ↔ Jan rolls the year) |
 | Toggle | Anchor = today if it is in the shown month, else the shown month's 1st → the month containing the anchor in the other calendar | same |
-| Header (other calendar) | `DateRangeText`: "6 Jul – 4 Aug 2026"; both years when they differ | "Muharram – Safar 1448"; both years when they differ |
+| Header (other calendar) | `DateRangeText`: "6 July – 4 August 2026"; both years when they differ | "16 Rajab – 14 Shaban 1447" (day-level, symmetric with the Gregorian side); both years when they differ |
 | Calendars | Umm al-Qura and Gregorian, **both in the place zone**. Never `Calendar.current`. | |
 | Digits / RTL | `DateRangeText` builds through `TimeFormattingService` (number system) and wraps the range in directional isolates. | |
 
@@ -216,11 +216,11 @@ Legend: **[C]** Claude, **[X]** Codex. Every task ends with green iOS + macOS bu
 
 | | # | Owner | Task | Files | Acceptance | Deps |
 |---|---|---|---|---|---|---|
-| ☐ | **T1** | [X] | Remove Prayer Tracker | §4, **Step 0 first** | Fixture committed before deletion. The migration test opens it. `grep` finds no tracker symbols. | – |
+| ☑ | **T1** | [X] | Remove Prayer Tracker<br>Committed the pre-removal SQLite fixture with one completion row before deleting tracker code.<br>Removed tracker wiring and UI; the old store opens with the current schema in the migration test. | §4, **Step 0 first** | Fixture committed before deletion. The migration test opens it. `grep` finds no tracker symbols. | – |
 | ☐ | **T2** | [C] | Adjustments + recommended default | `Shared/PrayerTimes/Domain/{CalculationConfig,SettingsStore+PrayerTimes,PrayerTimeAdjustments}.swift`, `Data/PrayerTimeEngine.swift`, `Shared/Settings/Domain/SettingsStore.swift`, tests | +1 on Fajr moves only Fajr by 60 s. Night follows adjusted Maghrib/Fajr. Clamp ±30. 0 removes the key. Unset → region recommendation. | – |
 | ☐ | **T3** | [C] | Location source (manual vs automatic) | `PrayerLocation`, `ManualPlace`, `SettingsStore+PrayerTimes` (`prayerPlace`), `Shared/Settings/Domain/SettingsStore.swift` (+6 keys), `HomeViewModel.resolveLiveLocation`, `AppReminderInputs`, `NextPrayerTimeline` | Manual: Home, reminders and widget use the manual point and GPS never overrides it. `latitude`/`longitude` untouched. Automatic unchanged. Tests for both. | – |
 | ☐ | **T16** | [C] | Offline city dataset | `Tools/CityBuilder/` (script + README), `Resources/Cities/offline-cities.json`, `Core/Location/{Domain,Data}/OfflineCity*`, Sources row (`AttributionSource`), onboarding switched to the dataset, tests | Schema §3.1. ~150–250 cities: capitals + ≥1M in OIC countries + major diaspora cities. EN + AR names (AR checked). IANA zone each. Source GeoNames (CC BY 4.0) credited in Settings → Sources. Tests: decodes, ids unique, zones valid, coordinates in range, AR/EN non-empty, lookup works offline. | – |
-| ☐ | **T6** | [C] | Month math + `DateRangeText` | `PrayerMonth*`, `GetPrayerMonthUseCase`, `DateRangeText`, `Tests/PrayerTimes/PrayerMonthTests.swift` | Hijri 29/30. Hijri year rollover both ways. **Gregorian Dec→Jan and Jan→Dec.** **Feb 29 (2028).** **DST start/end month (rows on the local civil day).** **Toggle across an offset-shifted Hijri boundary (offset ±2).** Header shows both years when needed. Polar → `nil` row. Edge years disabled. Arabic-Indic digits + isolates in both header forms. | – |
+| ☑ | **T6** | [C] | Month math + `DateRangeText` | `PrayerMonth*`, `GetPrayerMonthUseCase`, `DateRangeText`, `Tests/PrayerTimes/PrayerMonthTests.swift` | Hijri 29/30. Hijri year rollover both ways. **Gregorian Dec→Jan and Jan→Dec.** **Feb 29 (2028).** **DST start/end month (rows on the local civil day).** **Toggle across an offset-shifted Hijri boundary (offset ±2).** Header shows both years when needed. Polar → `nil` row. Edge years disabled. Arabic-Indic digits + isolates in both header forms. | – |
 | ☐ | **T7** | [X] | Localization keys | `L10nKey.swift`, `Localizable.xcstrings` | §5.1 resolves AR + EN (catalog test). | – |
 | ☐ | **T4** | [C] | Draft + apply + refresher | `PrayerSettings*`, `ApplyPrayerSettingsUseCase`, `PrayerSettingsViewModel`, `App/PrayerTimesRefresher.swift`, `RootView`, `AppContainer`, `CalculationSettings`, `ReminderPreferences` | Integration tests (`InMemorySettingsStore` + spies): Done writes only changed keys. Restore = D1 exactly. Dismiss writes nothing. Apply order 1→6 once. Widget reload after the reminder refresh. Concurrent apply + foreground + BG coalesce (≤ 2 runs, last one sees final values). After Done/Restore, `NextPrayerTimeline` built from the same store reflects the new values. | T2, T3 |
 | ☐ | **T5** | [C] | Notifications + BG | `PrayerReminderPlanner`, `UserNotificationService`, `NotificationCenterClient` (+remove by ids), `BackgroundRefreshScheduler`, `Info.plist`, tests | ≤ 35 + 1 notice. Enabled-only replacement. Unrelated pending ids survive a refresh. Notice lands 30 min after the last reminder. **No-BG case:** planning from day 0 and never refilling leaves the notice as the final request. Built-plist test asserts `UIBackgroundModes ∋ fetch` (like `AppIconTests`). Device check with `_simulateLaunchForTaskWithIdentifier`. | T4 |
@@ -235,6 +235,11 @@ Legend: **[C]** Claude, **[X]** Codex. Every task ends with green iOS + macOS bu
 | ☐ | **T15** | [C] | Docs | `CLAUDE.md` | New flow; tracker prose removed. | all |
 
 **Waves:** ① T1, T2, T3, T6, T7, T16 → ② T4, T17 → ③ T5, T8, T11 → ④ T9, T10 → ⑤ T12, T13 → ⑥ T14, T15.
+
+### 5.0 Done
+
+- **T6:** `PrayerMonth` + `GregorianMonthKey` (`Domain/Entities/PrayerMonth.swift`), `GetPrayerMonthUseCase` (`Domain/UseCase/`: rows, next/prev clamped to the Hijri table's years in both calendars, toggle anchored on today or the 1st) and `DateRangeText` (in `Shared/Calendar/Domain/` beside `HijriDateText`, not `PrayerTimes`: endpoints FSI-isolated, years ungrouped).
+  23 tests in `PrayerMonthTests.swift` cover every T6 criterion. The full unit suite passes (1,369). iOS + macOS build clean. For T12: Gregorian month names come in as a `monthName` closure, and `TimeFormattingService` has no month formatter yet.
 
 ### 5.1 New strings (T7)
 

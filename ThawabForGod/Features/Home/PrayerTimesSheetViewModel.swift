@@ -6,7 +6,7 @@
 import Foundation
 import Observation
 
-/// Drives the full day: any date's times, what was prayed on it, and how the night divides.
+/// Drives the full day: any date's times and how the night divides.
 ///
 /// A view model of its own rather than more properties on `HomeViewModel`, because it has a piece
 /// of state Home deliberately does not — **a selected date**. Home is always about now; this is
@@ -37,16 +37,11 @@ final class PrayerTimesSheetViewModel {
     /// have to remember that distinction on every redraw.
     private(set) var hijriDate: HijriDate
 
-    /// What was marked on that day, and how many days in a row have been complete.
-    private(set) var record: PrayerRecord
-    private(set) var streak = 0
-
     /// Which prayer's explanation is open, or `nil`. On the view model rather than as `@State`
-    /// so it survives the list redrawing under it when a circle is tapped.
+    /// so it survives the list redrawing under it.
     var explaining: Prayer?
 
     @ObservationIgnored private let useCase: GetPrayerScheduleUseCase
-    @ObservationIgnored private let tracker: PrayerTrackerUseCase?
     @ObservationIgnored private let calculation: CalculationSettings
     @ObservationIgnored private let reminders: ReminderPreferences?
     @ObservationIgnored private let hijriDates: any HijriDateServicing
@@ -58,14 +53,11 @@ final class PrayerTimesSheetViewModel {
     ///   - coordinates: read on each load rather than captured, so a live fix that arrives while
     ///     Home is open reaches this screen the next time it is opened. A closure rather than a
     ///     stored value for exactly that reason.
-    ///   - tracker: `nil` leaves the completion circles out, which is what previews and the tests
-    ///     about the date picker want.
     ///   - reminders: `nil` leaves the bells out. Read-only here — this screen *reports* which
     ///     prayers are set to remind, and Settings is where that is changed; a switch in two
     ///     places is two places to look when the wrong one is on.
     init(
         useCase: GetPrayerScheduleUseCase,
-        tracker: PrayerTrackerUseCase? = nil,
         calculation: CalculationSettings,
         reminders: ReminderPreferences? = nil,
         hijriDates: any HijriDateServicing,
@@ -74,7 +66,6 @@ final class PrayerTimesSheetViewModel {
         calendar: Calendar = .gregorianLocal
     ) {
         self.useCase = useCase
-        self.tracker = tracker
         self.calculation = calculation
         self.reminders = reminders
         self.hijriDates = hijriDates
@@ -84,7 +75,6 @@ final class PrayerTimesSheetViewModel {
 
         let today = calendar.startOfDay(for: clock.now)
         self.day = today
-        self.record = PrayerRecord(day: today)
         self.hijriDate = hijriDates.hijriComponents(for: today)
     }
 
@@ -100,10 +90,7 @@ final class PrayerTimesSheetViewModel {
     /// How a prayer stands in the day on screen — the one value the row's leading dot is drawn
     /// from, so the four states cannot overlap or be drawn in the wrong order of precedence.
     ///
-    /// **Logged outranks everything.** A prayer that was prayed is prayed whether or not it has
-    /// since gone past, and a reader scanning the column of dots is looking for the gaps.
     enum Standing {
-        case logged
         /// The one being counted down to. Only ever on today — see `upcomingPrayer`.
         case next
         case passed
@@ -111,7 +98,6 @@ final class PrayerTimesSheetViewModel {
     }
 
     func standing(of time: PrayerTime) -> Standing {
-        if time.prayer.isObligatory, record.isCompleted(time.prayer) { return .logged }
         if upcomingPrayer == time.prayer { return .next }
         // A day in the past is entirely passed and a day in the future entirely to come; only
         // today is cut by the clock.
@@ -206,7 +192,7 @@ final class PrayerTimesSheetViewModel {
 
     // MARK: Loading
 
-    /// Computes the shown day and reads what was marked on it.
+    /// Computes the shown day.
     ///
     /// Driven from a `.task(id: day)`, so stepping the date re-runs it and closing the sheet
     /// cancels it — there is no stored task here and nothing to cancel by hand.
@@ -219,28 +205,5 @@ final class PrayerTimesSheetViewModel {
             phase = .unavailable
         }
 
-        await loadRecord()
-    }
-
-    /// Marks or unmarks one prayer on the shown day.
-    ///
-    /// The screen moves first and the store follows, and the write is re-read afterwards rather
-    /// than assumed: a tap is on a circle the user is looking at, and a mark that filled in only
-    /// once SwiftData had saved would lag behind the finger — the same trade the Quran's
-    /// bookmarks make.
-    func setCompleted(_ isCompleted: Bool, of prayer: Prayer) async {
-        guard let tracker else { return }
-
-        record = record.setting(prayer, to: isCompleted)
-
-        try? await tracker.setCompleted(isCompleted, of: prayer, on: day)
-        await loadRecord()
-    }
-
-    private func loadRecord() async {
-        guard let tracker else { return }
-
-        record = (try? await tracker.record(on: day)) ?? PrayerRecord(day: day)
-        streak = (try? await tracker.streak(endingOn: clock.now)) ?? 0
     }
 }

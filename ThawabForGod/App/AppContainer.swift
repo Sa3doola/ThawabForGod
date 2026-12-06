@@ -84,11 +84,6 @@ final class AppContainer {
     /// Built here rather than lazily like the view models because it reads nothing onboarding
     /// seeds — the customization screen is the only thing that ever writes this key, and it
     /// cannot have run before launch.
-    /// Which prayers were prayed, by day. Read and written by Home's tracker row and by the day
-    /// sheet, which are two views of one record.
-    let prayerTrackerRepository: any PrayerTrackerRepositoring
-    let prayerTracker: PrayerTrackerUseCase
-
     let homeLayoutRepository: any HomeLayoutRepositoring
     let getHomeLayout: GetHomeLayoutUseCase
     let updateHomeLayout: UpdateHomeLayoutUseCase
@@ -533,12 +528,6 @@ final class AppContainer {
             reader: quranReaderViewModel
         )
 
-        let prayerTrackerRepository = PrayerTrackerRepository(
-            modelContainer: persistence.container
-        )
-        self.prayerTrackerRepository = prayerTrackerRepository
-        self.prayerTracker = PrayerTrackerUseCase(repository: prayerTrackerRepository)
-
         let homeLayoutRepository = HomeLayoutRepository(settingsStore: settingsStore)
         self.homeLayoutRepository = homeLayoutRepository
         self.getHomeLayout = GetHomeLayoutUseCase(repository: homeLayoutRepository)
@@ -666,8 +655,7 @@ final class AppContainer {
                     schedule: getPrayerSchedule,
                     settingsStore: settingsStore
                 ),
-                l10n: localizationManager,
-                tracker: prayerTracker
+                l10n: localizationManager
             ),
             preferences: menuBarPreferences,
             themeManager: themeManager,
@@ -838,7 +826,6 @@ final class AppContainer {
                 reader: quranReaderViewModel,
                 repository: quranRepository
             ),
-            tracker: prayerTracker,
             clock: clock
         )
         cachedHomeViewModel = viewModel
@@ -860,7 +847,6 @@ final class AppContainer {
         let home = homeViewModel()
         let viewModel = PrayerTimesSheetViewModel(
             useCase: getPrayerSchedule,
-            tracker: prayerTracker,
             calculation: calculationSettings(),
             reminders: reminderPreferences,
             hijriDates: hijriDates,

@@ -55,10 +55,7 @@ struct MenuBarPanelView: View {
         }
         .frame(width: 260)
         .background(theme.background)
-        // Every time the panel opens, because what has been marked can have changed anywhere —
-        // Home, the day sheet, another device. The status item itself never shows it, so there is
-        // nothing to keep in step while the panel is closed.
-        .task { await viewModel.loadRecord() }
+
     }
 
     // MARK: Header
@@ -154,7 +151,7 @@ struct MenuBarPanelView: View {
 
     // MARK: Footer
 
-    /// The ways out of the panel, and the one thing that can be done inside it.
+    /// The ways out of the panel.
     ///
     /// **Named rows rather than the row of bare glyphs this replaces.** Five unlabelled symbols
     /// in a 260-point panel are a puzzle — "power" and "gear" are guessable, a compass needle is
@@ -163,24 +160,8 @@ struct MenuBarPanelView: View {
     /// thing that turns them from a secret into a feature: a Mac user who sees `⌘K` beside Qibla
     /// once stops opening the panel to get there.
     ///
-    /// Logging leads, because it is the only row that does something rather than going somewhere.
     private var footer: some View {
         VStack(spacing: 0) {
-            if let prayer = viewModel.loggablePrayer {
-                actionRow(
-                    label: l10n.string(
-                        viewModel.hasLoggedCurrentPrayer ? .menuBarLoggedPrayer : .menuBarLogPrayer,
-                        l10n.string(prayer.labelKey)
-                    ),
-                    symbol: viewModel.hasLoggedCurrentPrayer ? "checkmark.circle.fill" : "checkmark.circle",
-                    tint: viewModel.hasLoggedCurrentPrayer ? theme.success : theme.textSecondary,
-                    shortcut: "L",
-                    modifiers: .command
-                ) {
-                    Task { await viewModel.toggleLoggingCurrentPrayer() }
-                }
-            }
-
             actionRow(label: l10n.string(.appName), symbol: "house", shortcut: "O", modifiers: .command) {
                 open(.home)
             }

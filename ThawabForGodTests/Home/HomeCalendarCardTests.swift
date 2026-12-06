@@ -30,10 +30,10 @@ struct HomeCalendarCardTests {
         #expect(HomeLayout.default.visibleSections.contains(.islamicCalendar))
     }
 
-    @Test func theCalendarCardComesAfterTheTrackerInDeclarationOrder() {
+    @Test func theCalendarCardFollowsTheOtherBuiltSectionsInDeclarationOrder() {
         let visible = HomeLayout.default.visibleSections
 
-        #expect(visible == [.nextPrayer, .shortcuts, .continueReading, .lastActivity, .prayerTracker, .islamicCalendar])
+        #expect(visible == [.nextPrayer, .shortcuts, .continueReading, .lastActivity, .islamicCalendar])
     }
 
     // MARK: Customized before it existed
@@ -41,7 +41,7 @@ struct HomeCalendarCardTests {
     @Test func aStoredLayoutThatHidesItKeepsItHidden() throws {
         let layout = try decode(stored([
             ("nextPrayer", true), ("shortcuts", true), ("continueReading", true),
-            ("lastActivity", true), ("prayerTracker", true), ("islamicCalendar", false),
+            ("lastActivity", true), ("islamicCalendar", false),
         ]))
 
         #expect(!layout.visibleSections.contains(.islamicCalendar))
@@ -55,7 +55,7 @@ struct HomeCalendarCardTests {
         // Everything but the pinned card hidden, as a reader who stripped Home down would have it.
         let layout = try decode(stored([
             ("nextPrayer", true), ("shortcuts", false), ("continueReading", false),
-            ("lastActivity", false), ("prayerTracker", false), ("islamicCalendar", false),
+            ("lastActivity", false), ("islamicCalendar", false),
         ]))
 
         #expect(layout.visibleSections.count >= HomeLayout.minimumVisibleSections)

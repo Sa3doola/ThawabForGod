@@ -133,7 +133,6 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case homeSectionShortcuts = "home_section_shortcuts"
     case homeSectionContinueReading = "home_section_continue_reading"
     case homeSectionLastActivity = "home_section_last_activity"
-    case homeSectionPrayerTracker = "home_section_prayer_tracker"
     case homeSectionIslamicCalendar = "home_section_islamic_calendar"
     case homeSectionAyahOfDay = "home_section_ayah_of_day"
     case homeSectionHadithOfDay = "home_section_hadith_of_day"
@@ -193,7 +192,6 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case middleOfNightLabel = "middle_of_night_label"
     case lastThirdOfNightLabel = "last_third_of_night_label"
     /// Followed by a number of days.
-    case prayerStreakLabel = "prayer_streak_label"
 
     case prayerInfoFajr = "prayer_info_fajr"
     case prayerInfoSunrise = "prayer_info_sunrise"
@@ -747,8 +745,6 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case settingsLaunchAtLoginApprovalFooter = "settings_launch_at_login_approval_footer"
     case settingsLaunchAtLoginUnavailable = "settings_launch_at_login_unavailable"
     case settingsLaunchAtLoginFailed = "settings_launch_at_login_failed"
-    case menuBarLogPrayer = "menu_bar_log_prayer"
-    case menuBarLoggedPrayer = "menu_bar_logged_prayer"
     case menuBarQuit = "menu_bar_quit"
 
     // MARK: Widgets

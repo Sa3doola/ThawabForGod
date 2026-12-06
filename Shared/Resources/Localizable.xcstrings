@@ -2533,23 +2533,6 @@
         }
       }
     },
-    "home_section_prayer_tracker" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "متابعة الصلوات"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prayer tracker"
-          }
-        }
-      }
-    },
     "home_section_shortcuts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2920,40 +2903,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shafi"
-          }
-        }
-      }
-    },
-    "menu_bar_log_prayer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تسجيل %@ كمُؤدّاة"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log %@ as prayed"
-          }
-        }
-      }
-    },
-    "menu_bar_logged_prayer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ مسجّلة"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ logged"
           }
         }
       }
@@ -4760,23 +4709,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Maghrib"
-          }
-        }
-      }
-    },
-    "prayer_streak_label" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ يوم"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ days"
           }
         }
       }

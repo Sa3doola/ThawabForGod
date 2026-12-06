@@ -32,23 +32,13 @@ final class MenuBarPanelViewModel {
     @ObservationIgnored private let timeline: NextPrayerTimeline
     @ObservationIgnored private let l10n: LocalizationManager
 
-    /// Marks a prayer as prayed. Optional so the panel's tests — which are about the title, the
-    /// ticker and the day — need no store at all; the action is simply absent without one.
-    @ObservationIgnored private let tracker: PrayerTrackerUseCase?
-
-    /// What has been marked today, so the action can say whether it has already been used. Read
-    /// on `refresh()`, which runs every time the panel opens.
-    private(set) var record: PrayerRecord?
-
     init(
         timeline: NextPrayerTimeline,
         l10n: LocalizationManager,
-        tracker: PrayerTrackerUseCase? = nil,
         now: Date = Date()
     ) {
         self.timeline = timeline
         self.l10n = l10n
-        self.tracker = tracker
         self.now = now
         // Never empty — see `NextPrayerTimeline.entries(from:)`, which turns every failure it can
         // meet into an entry that says so.
@@ -59,43 +49,6 @@ final class MenuBarPanelViewModel {
     func refresh(at date: Date = Date()) {
         now = date
         snapshot = timeline.entries(from: date)[0]
-    }
-
-    // MARK: Logging from the panel
-
-    /// The prayer the panel offers to mark, or `nil` when there is none to offer.
-    ///
-    /// **The prayer whose window is open, not the one being counted down to.** The countdown
-    /// names what is *next*, and nobody has prayed a prayer whose time has not come — offering to
-    /// log it would be offering to record something untrue. Before the day's Fajr there is no
-    /// open window at all, and the action is absent rather than disabled.
-    var loggablePrayer: Prayer? {
-        guard let prayer = currentPrayer, prayer.isObligatory, tracker != nil else { return nil }
-        return prayer
-    }
-
-    /// Whether that prayer has already been marked today — what turns the row into a tick.
-    var hasLoggedCurrentPrayer: Bool {
-        guard let prayer = loggablePrayer, let record else { return false }
-        return record.isCompleted(prayer)
-    }
-
-    /// Marks the open prayer, and re-reads what is stored rather than assuming the write landed.
-    ///
-    /// A toggle rather than a one-way mark, so a mis-tap in a panel that closes on the next click
-    /// is undone by opening it again and tapping the same row.
-    func toggleLoggingCurrentPrayer() async {
-        guard let tracker, let prayer = loggablePrayer else { return }
-
-        try? await tracker.setCompleted(!hasLoggedCurrentPrayer, of: prayer, on: now)
-        await loadRecord()
-    }
-
-    /// Reads today's marks. Called when the panel opens, which is the only time anyone is looking
-    /// at them — the status item itself says nothing about what has been prayed.
-    func loadRecord() async {
-        guard let tracker else { return }
-        record = try? await tracker.record(on: now)
     }
 
     /// One beat of the clock.

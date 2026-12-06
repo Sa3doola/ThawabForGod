@@ -86,12 +86,6 @@ struct HomeView: View {
             guard phase == .active else { return }
             viewModel.refresh()
         }
-        // The sheet marks past days *and* today, so the row of circles behind it can be out of
-        // date by the time it is gone.
-        .onChange(of: isShowingPrayerTimes) { _, isShowing in
-            guard !isShowing else { return }
-            Task { await viewModel.reloadTracker() }
-        }
     }
 
     /// The whole arrangement: a single column, or the board.
@@ -131,12 +125,8 @@ struct HomeView: View {
     /// The middle arrangement: the stack in order, with any two adjacent pairable cards drawn
     /// side by side.
     ///
-    /// **Adjacent, and in the arrangement's own order** — not "the tracker and the continue
-    /// card, wherever they are". Pulling two sections together across a third would reorder a
-    /// stack the user arranged by hand, which is the one thing this screen promised not to do;
-    /// somebody who put recent activity between them meant it there. So a pair forms only where
-    /// the arrangement already has two of them touching, which on a default layout is exactly
-    /// the pair the design draws.
+    /// Pairing preserves the user's section order: it forms a row only when adjacent sections
+    /// both fit at half width.
     private var pairedRows: [[HomeSectionKind]] {
         var rows: [[HomeSectionKind]] = []
 
@@ -177,7 +167,7 @@ struct HomeView: View {
 
     /// Two columns of cards, dealt alternately rather than laid out in rows.
     ///
-    /// A `LazyVGrid` would give every row the height of its tallest cell, so a short tracker
+    /// A `LazyVGrid` would give every row the height of its tallest cell, so a short card
     /// beside a long recent-activity list would sit above a band of nothing — which is exactly
     /// what the design does *not* draw. Two stacks side by side is the board it does draw, and
     /// the deal is by index so it is stable: reordering the cards moves them, but nothing moves
@@ -211,9 +201,8 @@ struct HomeView: View {
     /// anything has been read, recent activity before anything has been done — and in a single
     /// column an empty one costs nothing, because a view that draws nothing takes no room.
     ///
-    /// **In any arrangement that puts cards beside each other it costs a hole.** A pair whose
-    /// second half is an empty continue-reading card is a tracker at half width with a blank
-    /// space next to it, and in the board it is a column dealt one card light. So the emptiness
+    /// **In any arrangement that puts cards beside each other it costs a hole.** An empty
+    /// continue-reading card can leave a blank space or a column dealt one card light. So emptiness
     /// is resolved here, once, before the layout counts anything — rather than by each
     /// arrangement discovering it downstream.
     ///
@@ -274,14 +263,6 @@ struct HomeView: View {
             // than a heading with nothing under it — the same rule "continue reading" follows.
             if !viewModel.recentActivities.isEmpty {
                 RecentActivitySection(items: viewModel.recentActivities, open: open)
-            }
-
-        case .prayerTracker:
-            PrayerTrackerSection(
-                record: viewModel.todaysPrayers,
-                streak: viewModel.prayerStreak
-            ) { prayer, isCompleted in
-                Task { await viewModel.setPrayerCompleted(isCompleted, of: prayer) }
             }
 
         case .islamicCalendar:

@@ -99,7 +99,7 @@ struct HomeLayoutTests {
         #expect(layout.sections.first?.kind == .nextPrayer)
         #expect(
             layout.visibleSections
-                == [.nextPrayer, .continueReading, .shortcuts, .lastActivity, .prayerTracker, .islamicCalendar]
+                == [.nextPrayer, .continueReading, .shortcuts, .lastActivity, .islamicCalendar]
         )
     }
 
@@ -132,11 +132,10 @@ struct HomeLayoutTests {
     @Test func hidingIsAllowedUntilTheFloorAndRefusedAtIt() {
         var layout = HomeLayout.default
 
-        #expect(layout.visibleSections.count == 6)
+        #expect(layout.visibleSections.count == 5)
         #expect(layout.canChangeVisibility(of: .continueReading))
 
         layout.setVisibility(false, of: .continueReading)
-        layout.setVisibility(false, of: .prayerTracker)
         layout.setVisibility(false, of: HomeSectionKind.islamicCalendar)
 
         #expect(layout.visibleSections.count == HomeLayout.minimumVisibleSections)
@@ -156,13 +155,13 @@ struct HomeLayoutTests {
     @Test func showingASectionIsAlwaysAllowed() {
         var layout = HomeLayout.default
         layout.setVisibility(false, of: .continueReading)
-        #expect(layout.visibleSections.count == 5)
+        #expect(layout.visibleSections.count == 4)
 
         #expect(layout.canChangeVisibility(of: .continueReading))
 
         layout.setVisibility(true, of: .continueReading)
 
-        #expect(layout.visibleSections.count == 6)
+        #expect(layout.visibleSections.count == 5)
     }
 
     /// `setVisibility` will not let a user reach this state, but an older build or a withdrawn
@@ -202,10 +201,10 @@ struct HomeLayoutTests {
 
     /// The mirror of the rule above: a raw value that no longer maps to a case is dropped, and —
     /// the part that matters — it does not take the rest of the array with it.
-    @Test func aRawValueThatNoLongerMapsToACaseIsDroppedNotThrown() throws {
+    @Test func aStoredPrayerTrackerIsDroppedWithoutLosingAdjacentSections() throws {
         let layout = try decode(
             stored(
-                sections: [("nextPrayer", true), ("moonPhase", true), ("shortcuts", false)],
+                sections: [("nextPrayer", true), ("prayerTracker", true), ("shortcuts", false)],
                 shortcuts: [("qibla", true), ("astrolabe", true)]
             )
         )
@@ -249,13 +248,13 @@ struct HomeLayoutTests {
     @Test func aChoiceAboutAnUnavailableSectionIsPersisted() throws {
         let layout = try decode(
             stored(
-                sections: HomeSectionKind.allCases.map { ($0.rawValue, $0 != .prayerTracker) }
+                sections: HomeSectionKind.allCases.map { ($0.rawValue, $0 != .ayahOfDay) }
             )
         )
 
         let data = try JSONEncoder().encode(layout)
 
-        #expect(try JSONDecoder().decode(HomeLayout.self, from: data).isVisible(.prayerTracker) == false)
+        #expect(try JSONDecoder().decode(HomeLayout.self, from: data).isVisible(.ayahOfDay) == false)
     }
 
     // MARK: Rule 4 — reset
@@ -282,7 +281,7 @@ struct HomeLayoutTests {
 
         #expect(
             layout.visibleSections
-                == [.nextPrayer, .continueReading, .lastActivity, .prayerTracker, .islamicCalendar, .shortcuts]
+                == [.nextPrayer, .continueReading, .lastActivity, .islamicCalendar, .shortcuts]
         )
     }
 
@@ -293,7 +292,7 @@ struct HomeLayoutTests {
 
         #expect(
             layout.visibleSections
-                == [.nextPrayer, .lastActivity, .prayerTracker, .islamicCalendar, .shortcuts, .continueReading]
+                == [.nextPrayer, .lastActivity, .islamicCalendar, .shortcuts, .continueReading]
         )
     }
 
@@ -341,7 +340,7 @@ struct HomeLayoutTests {
     @Test func onlyTheShortCardsPair() {
         let pairing = HomeSectionKind.allCases.filter(\.canPair)
 
-        #expect(pairing == [.continueReading, .prayerTracker])
+        #expect(pairing == [.continueReading])
     }
 
     /// A section nobody can see yet cannot pair either — shipping one must not silently

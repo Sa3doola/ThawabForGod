@@ -133,41 +133,4 @@ struct PrayerTimesSheetViewModelTests {
         #expect(viewModel.phase == .unavailable)
     }
 
-    /// Without a tracker the circles are simply absent, and marking does nothing rather than
-    /// trapping.
-    @Test func withoutATrackerNothingIsMarked() async {
-        let (viewModel, _) = makeViewModel()
-
-        await viewModel.setCompleted(true, of: .asr)
-
-        #expect(viewModel.record.completed.isEmpty)
-        #expect(viewModel.streak == 0)
-    }
-
-    @Test func markingAPrayerOnTheShownDayIsRecorded() async throws {
-        let persistence = try PersistenceController(inMemory: true)
-        let repository = PrayerTrackerRepository(modelContainer: persistence.container)
-        let clock = TestClock(PrayerTimeFixtures.instant(today, hour: 13))
-
-        let viewModel = PrayerTimesSheetViewModel(
-            useCase: GetPrayerScheduleUseCase(
-                repository: PrayerTimeFixtures.repository(days: [today, tomorrow]),
-                calendar: PrayerTimeFixtures.calendar
-            ),
-            tracker: PrayerTrackerUseCase(
-                repository: repository,
-                calendar: PrayerTimeFixtures.calendar
-            ),
-            calculation: CalculationSettings(config: .default, settingsStore: InMemorySettingsStore()),
-            hijriDates: StubHijriDateService(),
-            coordinates: { .makkah },
-            clock: clock,
-            calendar: PrayerTimeFixtures.calendar
-        )
-
-        await viewModel.setCompleted(true, of: .asr)
-
-        #expect(viewModel.record.completed == [.asr])
-        #expect(try await repository.record(on: today).completed == [.asr])
-    }
 }

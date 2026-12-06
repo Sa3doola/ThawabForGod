@@ -5,8 +5,7 @@
 
 import SwiftUI
 
-/// The whole day, for any day: a date to step through, the six markers with what was prayed
-/// against them, and where the night divides.
+/// The whole day, for any day: a date to step through, six markers, and the night divisions.
 ///
 /// A sheet rather than a push, because it is a *look* rather than a place — the user comes to
 /// check a time and goes straight back to what they were doing.
@@ -18,7 +17,7 @@ import SwiftUI
 /// The two platforms need opposite things and neither one's answer is a no-op on the other:
 ///
 /// - **iOS** gets detents, opening at `.large` because the day is six markers, a night section
-///   and a tracker header — more than half a phone screen holds. `.medium` stays *offered*, so
+///   — more than half a phone screen holds. `.medium` stays *offered*, so
 ///   the reader can still drag it down to glance at the times over whatever was behind it, but
 ///   it is no longer where the sheet starts.
 /// - **macOS** gets an explicit frame, because it has to. A Mac sheet is sized by its content's
@@ -87,8 +86,6 @@ struct PrayerTimesSheet: View {
                 ForEach(schedule.times) { time in
                     PrayerDetailRow(viewModel: viewModel, time: time)
                 }
-            } header: {
-                TrackerHeader(record: viewModel.record, streak: viewModel.streak)
             }
 
             if let night = schedule.night {
@@ -242,39 +239,7 @@ private struct DayTile: View {
     }
 }
 
-/// `3 / 5`, and the run of complete days behind it.
-private struct TrackerHeader: View {
-    let record: PrayerRecord
-    let streak: Int
-
-    @Environment(LocalizationManager.self) private var l10n
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack {
-            Text(
-                l10n.string(
-                    .activityProgress,
-                    l10n.string(record.completedCount, grouped: false),
-                    l10n.string(PrayerRecord.trackable.count, grouped: false)
-                )
-            )
-
-            Spacer(minLength: 8)
-
-            if streak > 0 {
-                Label(
-                    l10n.string(.prayerStreakLabel, l10n.string(streak, grouped: false)),
-                    systemImage: "flame"
-                )
-                .foregroundStyle(theme.accent)
-            }
-        }
-        .textCase(nil)
-    }
-}
-
-/// One marker: symbol, name, time, an explanation, and — for the five — a circle to mark it.
+/// One marker: symbol, name, time, and an explanation.
 private struct PrayerDetailRow: View {
     let viewModel: PrayerTimesSheetViewModel
     let time: PrayerTime
@@ -330,16 +295,7 @@ private struct PrayerDetailRow: View {
                     )
             }
 
-            // Sunrise gets no circle: it ends Fajr's window rather than starting a prayer, which
-            // is the same line the reminders draw.
-            if time.prayer.isObligatory {
-                CompletionCircle(
-                    isCompleted: viewModel.record.isCompleted(time.prayer),
-                    name: l10n.string(time.prayer.labelKey)
-                ) { isCompleted in
-                    Task { await viewModel.setCompleted(isCompleted, of: time.prayer) }
-                }
-            }
+
         }
     }
 }
@@ -347,9 +303,8 @@ private struct PrayerDetailRow: View {
 /// The four states of a prayer within its day, as one dot at the head of the row.
 ///
 /// **Never the accent alone.** The dot is one of the places the design forbids accent from
-/// carrying meaning, because the accent is a choice the user makes and prayer state is not: a
-/// column of dots has to read the same in amber, emerald, sapphire and rose. So *logged* is
-/// Success and *passed* and *upcoming* are neutral inks, and only the one prayer being counted
+/// carrying meaning, because the accent is a choice the user makes and prayer state is not:
+/// *passed* and *upcoming* are neutral inks, and only the one prayer being counted
 /// down to takes the accent — where it means "here", the same thing it means everywhere else.
 ///
 /// Size is the second channel, so the states are still separable in monochrome and for a reader
@@ -371,7 +326,6 @@ private struct StandingDot: View {
 
     private var fill: Color {
         switch standing {
-        case .logged: theme.success
         case .next: theme.accent
         case .passed: theme.textSecondary.opacity(0.5)
         case .upcoming: theme.separator
@@ -380,34 +334,6 @@ private struct StandingDot: View {
 
     private var diameter: CGFloat {
         standing == .next ? 12 : 9
-    }
-}
-
-/// The mark.
-///
-/// A `Button` drawing a circle rather than a `Toggle`: `.toggleStyle(.button)` puts the *label*
-/// on screen, and `.labelsHidden()` does not apply to it — which is how a row of tick circles
-/// came out as a row of prayer names in accent ink the first time this was built. The label is
-/// kept for VoiceOver, where it is the only thing that identifies which circle this is.
-private struct CompletionCircle: View {
-    let isCompleted: Bool
-    let name: String
-    let setCompleted: @MainActor @Sendable (Bool) -> Void
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Button {
-            setCompleted(!isCompleted)
-        } label: {
-            Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                .appFont(.title3)
-                .foregroundStyle(isCompleted ? theme.accent : theme.separator)
-        }
-        // `.plain`, so the row's other button — the explanation — stays independently tappable.
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(isCompleted ? [.isButton, .isSelected] : .isButton)
     }
 }
 

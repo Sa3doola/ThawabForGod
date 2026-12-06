@@ -29,7 +29,6 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
     case shortcuts
     case continueReading
     case lastActivity
-    case prayerTracker
     case islamicCalendar
     case ayahOfDay
     case hadithOfDay
@@ -51,7 +50,7 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
     /// to `true` is the one-line change that ships a reserved section.
     var isAvailable: Bool {
         switch self {
-        case .nextPrayer, .shortcuts, .continueReading, .lastActivity, .prayerTracker,
+        case .nextPrayer, .shortcuts, .continueReading, .lastActivity,
              .islamicCalendar:
             true
         // Phase 3 and beyond: there is no verse-of-the-day corpus and no hadith of the day yet.
@@ -68,8 +67,7 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
     /// long ones still spanning.
     ///
     /// So the question is asked of the section rather than answered by the layout, because only
-    /// the section knows its own shape. The tracker is five tiles and the continue-reading card
-    /// is one line and a progress bar: both are short and neither has anything that has to wrap.
+    /// the section knows its own shape. The continue-reading card is one line and a progress bar.
     /// The shortcuts row is five circles that already fill the width, and recent activity is a
     /// list whose rows are sentences — halving either produces truncation, not density.
     ///
@@ -77,7 +75,7 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
     /// `HomeView.stack(width:)` gives.
     var canPair: Bool {
         switch self {
-        case .prayerTracker, .continueReading:
+        case .continueReading:
             true
         case .nextPrayer, .shortcuts, .lastActivity:
             false
@@ -97,7 +95,6 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
         case .shortcuts: .homeSectionShortcuts
         case .continueReading: .homeSectionContinueReading
         case .lastActivity: .homeSectionLastActivity
-        case .prayerTracker: .homeSectionPrayerTracker
         case .islamicCalendar: .homeSectionIslamicCalendar
         case .ayahOfDay: .homeSectionAyahOfDay
         case .hadithOfDay: .homeSectionHadithOfDay
@@ -112,7 +109,6 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
         case .shortcuts: "square.grid.2x2"
         case .continueReading: "book"
         case .lastActivity: "clock.arrow.circlepath"
-        case .prayerTracker: "checkmark.circle"
         case .islamicCalendar: "calendar"
         case .ayahOfDay: "text.quote"
         case .hadithOfDay: "text.book.closed"
@@ -133,7 +129,7 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
     /// for them to switch on.
     var defaultVisibility: Bool {
         switch self {
-        case .nextPrayer, .shortcuts, .continueReading, .lastActivity, .prayerTracker,
+        case .nextPrayer, .shortcuts, .continueReading, .lastActivity,
              .islamicCalendar:
             true
         case .ayahOfDay, .hadithOfDay, .duaOfDay:

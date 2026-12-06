@@ -284,7 +284,6 @@ struct QuranWidgetTimelineTests {
         let clock = ContinuousClock()
         var decoded: QuranWidgetSnapshot?
         let decodeTime = clock.measure { decoded = try? JSONDecoder().decode(QuranWidgetSnapshot.self, from: data) }
-        let before = Self.footprint()
         let trimmed = try #require(decoded).trimmed(from: Date(), days: 8)
         let trimmedData = try JSONEncoder().encode(trimmed)
         #expect(decodeTime < .milliseconds(500))
