@@ -39,6 +39,17 @@ nonisolated enum SettingsKey: String, CaseIterable, Sendable {
     case latitude
     case longitude
 
+    // Where prayer times are computed for, when the reader picked it by hand. `locationMode` is
+    // `"manual"` while a pick is in force and unset otherwise (unset = automatic). The rest describe
+    // the pick and exist only beside it. **Deliberately not `latitude`/`longitude`**, which stay
+    // onboarding's answer: see `PrayerLocation` and `SettingsStore+PrayerTimes`.
+    case locationMode
+    case manualLatitude
+    case manualLongitude
+    case manualName
+    case manualCityID
+    case manualTimeZone
+
     // Where the app last actually was, as opposed to where onboarding was told it would be.
     // A *cache*, not a preference — the only two keys here that the user never chose — which is
     // why they are separate from the pair above rather than overwriting it. See

@@ -131,6 +131,93 @@ nonisolated extension SettingsStore {
     var bestKnownCoordinates: Coordinates? {
         lastKnownCoordinates ?? storedCoordinates
     }
+
+    // MARK: Manual or automatic
+
+    /// The reader's choice of where to compute for. `.automatic` unless a manual pick is stored
+    /// whole.
+    ///
+    /// A mode of `"manual"` without both of its coordinates is read as automatic. Half a place is
+    /// not a place, the same rule as `storedCoordinates`, and following the device is a better
+    /// answer to a damaged store than a point in the Gulf of Guinea.
+    var prayerLocation: PrayerLocation {
+        guard string(for: .locationMode) == Self.manualMode,
+              let latitude = double(for: .manualLatitude),
+              let longitude = double(for: .manualLongitude) else {
+            return .automatic
+        }
+
+        return .manual(
+            ManualPlace(
+                coordinates: Coordinates(latitude: latitude, longitude: longitude),
+                name: string(for: .manualName),
+                cityID: string(for: .manualCityID),
+                timeZoneID: string(for: .manualTimeZone)
+            )
+        )
+    }
+
+    /// Writes the choice.
+    ///
+    /// `.automatic` is written as **no keys at all**: it is what a fresh install has, so storing
+    /// it would be a default dressed up as a choice, and it forgets the manual pick along with the
+    /// mode. A manual pick writes its own keys and nothing else: never `latitude`/`longitude`,
+    /// and never the last-known cache. A field the pick lacks is removed rather than left over
+    /// from the one before it.
+    func store(_ location: PrayerLocation) {
+        switch location {
+        case .automatic:
+            set(nil as String?, for: .locationMode)
+            set(nil as Double?, for: .manualLatitude)
+            set(nil as Double?, for: .manualLongitude)
+            set(nil as String?, for: .manualName)
+            set(nil as String?, for: .manualCityID)
+            set(nil as String?, for: .manualTimeZone)
+
+        case .manual(let place):
+            set(Self.manualMode, for: .locationMode)
+            set(place.coordinates.latitude, for: .manualLatitude)
+            set(place.coordinates.longitude, for: .manualLongitude)
+            set(place.name, for: .manualName)
+            set(place.cityID, for: .manualCityID)
+            set(place.timeZoneID, for: .manualTimeZone)
+        }
+    }
+
+    /// Where prayer times are computed for, in the device's current zone. See
+    /// `prayerPlace(deviceTimeZone:)`.
+    var prayerPlace: PrayerPlace? {
+        prayerPlace(deviceTimeZone: .autoupdatingCurrent)
+    }
+
+    /// Where prayer times are computed for: **the one answer Home, the reminders and the widget
+    /// all read.**
+    ///
+    /// Manual: the pick, in its own zone (the device's if it has none), whatever the device's own
+    /// position. Automatic: `bestKnownCoordinates` in the device's zone, which is what every
+    /// consumer read before there was a choice. A consumer that may ask CoreLocation still does,
+    /// but only for an automatic place.
+    ///
+    /// `nil` only when automatic and nothing has ever resolved a position. A manual pick is never
+    /// `nil`.
+    func prayerPlace(deviceTimeZone: TimeZone) -> PrayerPlace? {
+        switch prayerLocation {
+        case .manual(let place):
+            return PrayerPlace(
+                coordinates: place.coordinates,
+                timeZone: place.timeZone ?? deviceTimeZone,
+                name: place.name,
+                isManual: true
+            )
+
+        case .automatic:
+            return bestKnownCoordinates.map {
+                PrayerPlace(coordinates: $0, timeZone: deviceTimeZone, name: nil, isManual: false)
+            }
+        }
+    }
+
+    private static var manualMode: String { "manual" }
 }
 
 nonisolated extension Prayer {

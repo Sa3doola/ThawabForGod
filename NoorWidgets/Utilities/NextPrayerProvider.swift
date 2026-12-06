@@ -20,8 +20,8 @@ extension NextPrayerSnapshot: TimelineEntry {}
 /// There is no `await` anywhere in a widget refresh, and no network — which is what lets the
 /// completion handlers below be called on the spot.
 ///
-/// It never asks CoreLocation. A widget may not, so it reads what the app last resolved; see
-/// `SettingsStore.bestKnownCoordinates`.
+/// It never asks CoreLocation. A widget may not, so it reads the reader's manual pick or what the
+/// app last resolved; see `SettingsStore.prayerPlace`.
 struct NextPrayerProvider: TimelineProvider {
 
     private let timeline: NextPrayerTimeline

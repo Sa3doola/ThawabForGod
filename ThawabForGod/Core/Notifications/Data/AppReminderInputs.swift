@@ -7,7 +7,9 @@ import Foundation
 
 /// Gathers the position, the calculation choices and the toggles at the moment a refresh runs.
 ///
-/// The position is the interesting part. It prefers a live reading, because a user who has
+/// The position is the interesting part. A place the reader picked by hand is used as it is, and
+/// CoreLocation is not asked at all: the reader chose that city over wherever the phone is. For
+/// an automatic place it prefers a live reading, because a user who has
 /// travelled since onboarding should be reminded for where they are now — but a fix costs a
 /// round trip to CoreLocation and can fail for reasons that have nothing to do with the user,
 /// so the last position the app resolved stands behind it, and what onboarding captured behind
@@ -40,6 +42,12 @@ struct AppReminderInputs: ReminderInputsProviding {
     }
 
     private func resolvedCoordinates() async -> Coordinates? {
+        let place = settingsStore.prayerPlace
+
+        if let place, place.isManual {
+            return place.coordinates
+        }
+
         // Asked only when already granted: `currentCoordinates()` on an undetermined permission
         // would put a system prompt in front of someone who has just opened the app, which is
         // not a thing a background refresh may do.
@@ -48,9 +56,10 @@ struct AppReminderInputs: ReminderInputsProviding {
             return live
         }
 
-        // Not `storedCoordinates`: a user who has travelled since onboarding and whose fix has
-        // just failed is better served by where the app last saw them than by where they said
-        // they were months ago. `CoreLocationService` keeps that cache; nothing here writes it.
-        return settingsStore.bestKnownCoordinates
+        // An automatic place is `bestKnownCoordinates`, not `storedCoordinates`: a user who has
+        // travelled since onboarding and whose fix has just failed is better served by where the
+        // app last saw them than by where they said they were months ago. `CoreLocationService`
+        // keeps that cache; nothing here writes it.
+        return place?.coordinates
     }
 }

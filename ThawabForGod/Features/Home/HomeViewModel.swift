@@ -144,6 +144,9 @@ final class HomeViewModel {
     /// changes at most once per appearance, and every screen that reads it reads it on load.
     @ObservationIgnored private(set) var coordinates: Coordinates
     @ObservationIgnored private let locationService: (any LocationService)?
+    /// The reader's choice of place, read each time Home looks for a position rather than once,
+    /// so a pick made in Settings is what the next appearance uses.
+    @ObservationIgnored private let prayerLocation: () -> PrayerLocation
     @ObservationIgnored private let placeNames: (any PlaceNameResolving)?
     @ObservationIgnored private let reachability: (any NetworkReachability)?
     @ObservationIgnored private let calculation: CalculationSettings
@@ -162,6 +165,9 @@ final class HomeViewModel {
     ///     `coordinates` is enough. Never prompts for permission itself — onboarding already
     ///     did, so a fix here means "already authorized", not "ask while the user is reading
     ///     prayer times."
+    ///   - prayerLocation: whether the reader picked a place by hand. A manual pick is used as it
+    ///     is and `locationService` is never asked; the default, automatic, is every test that
+    ///     predates the choice.
     ///   - placeNames: where the city label comes from. `nil` leaves the card without one, which
     ///     is a state it is built for rather than a degraded mode.
     ///   - reachability: consulted before asking for a name, so a device with the radio off does
@@ -184,6 +190,7 @@ final class HomeViewModel {
         getLayout: GetHomeLayoutUseCase,
         coordinates: Coordinates,
         locationService: (any LocationService)? = nil,
+        prayerLocation: @escaping () -> PrayerLocation = { .automatic },
         placeNames: (any PlaceNameResolving)? = nil,
         reachability: (any NetworkReachability)? = nil,
         hijriDates: any HijriDateServicing,
@@ -204,6 +211,7 @@ final class HomeViewModel {
         self.quranProgress = quranProgress
         self.coordinates = coordinates
         self.locationService = locationService
+        self.prayerLocation = prayerLocation
         self.placeNames = placeNames
         self.reachability = reachability
         self.calculation = calculation
@@ -265,13 +273,23 @@ final class HomeViewModel {
         layout = getLayout()
     }
 
-    /// Reads a live fix, if the app has a location service and is already authorized.
+    /// Moves onto the reader's manual pick, or reads a live fix if the app has a location service
+    /// and is already authorized.
     ///
-    /// One-shot, the same as `LocationService` itself is — no continuous tracking, matching
+    /// **A manual pick wins outright**: CoreLocation is not asked, so no fix can override a city
+    /// the reader chose. One-shot, the same as `LocationService` itself is — no continuous tracking, matching
     /// `QiblaViewModel`'s use of the same protocol. A denial, an unauthorized state, or a
     /// failed reading all leave `coordinates` exactly where it was: the seeded point remains a
     /// defensible placeholder for prayer times in a way it never was for the Qibla arrow.
     private func resolveLiveLocation() async {
+        if case .manual(let place) = prayerLocation() {
+            guard place.coordinates != coordinates else { return }
+
+            coordinates = place.coordinates
+            refresh()
+            return
+        }
+
         guard let locationService,
               locationService.authorization == .authorized,
               let live = try? await locationService.currentCoordinates(),
@@ -289,6 +307,13 @@ final class HomeViewModel {
     /// were seeded. Nothing waits on it and nothing retries: a name that misses arrives on the
     /// next appearance of the screen, and until then the card is drawn without one.
     private func resolvePlaceName() async {
+        // A manual pick carries its own name, which is the one the reader chose it by. No
+        // request, so it shows offline too.
+        if case .manual(let place) = prayerLocation(), let name = place.name {
+            placeName = name
+            return
+        }
+
         guard let placeNames, reachability?.isOnline ?? true else { return }
 
         placeName = await placeNames.placeName(for: coordinates)

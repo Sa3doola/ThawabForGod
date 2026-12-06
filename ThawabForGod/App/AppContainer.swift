@@ -804,8 +804,11 @@ final class AppContainer {
         let viewModel = HomeViewModel(
             useCase: getPrayerSchedule,
             getLayout: getHomeLayout,
-            coordinates: onboardingRepository.seededCoordinates ?? fallbackCoordinates,
+            // The same place the widget and the reminders read: a manual pick, else where the app
+            // last was, else onboarding's answer. A live fix replaces it only when automatic.
+            coordinates: settingsStore.prayerPlace?.coordinates ?? fallbackCoordinates,
             locationService: locationService,
+            prayerLocation: { [settingsStore] in settingsStore.prayerLocation },
             placeNames: placeNameResolver,
             // Consulted before the card asks for a city name, so a device with the radio off
             // never makes a request that can only fail.

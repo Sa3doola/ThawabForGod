@@ -45,7 +45,10 @@ nonisolated struct NextPrayerTimeline: Sendable {
     func entries(from now: Date) -> [NextPrayerSnapshot] {
         let style = currentStyle()
 
-        guard let coordinates = settingsStore.bestKnownCoordinates else {
+        // `prayerPlace`, the same answer Home and the reminders read: a manual pick if there is
+        // one, which no fix the app took since can override, and the device's last position
+        // otherwise. Its time zone is not used yet (T17), so the day is still the device's.
+        guard let coordinates = settingsStore.prayerPlace?.coordinates else {
             return [NextPrayerSnapshot(date: now, content: .noLocation, style: style)]
         }
 
