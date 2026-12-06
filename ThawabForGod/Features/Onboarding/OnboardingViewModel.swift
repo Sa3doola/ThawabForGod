@@ -50,7 +50,12 @@ final class OnboardingViewModel {
     /// Whether this run is What's New, which writes no calculation or position on the way out.
     let isWhatsNew: Bool
 
-    /// The city to select for a reader whose region makes one of the five the obvious guess.
+    /// The cities the location step offers as chips: the reader's region's largest, from the
+    /// bundled list, or the app's original five where the list has none for the region. The full
+    /// list is searched in the Prayer Settings sheet (T11); onboarding is one question among many.
+    let cityChoices: [OfflineCity]
+
+    /// The city to select for a reader whose region makes one the obvious guess.
     let preselectedCity: OfflineCity?
 
     /// Whether the location step shows the latitude and longitude fields: after *Other*, or when
@@ -85,12 +90,14 @@ final class OnboardingViewModel {
     ///   - platform: which of the catalog's lists to show.
     ///   - seenVersion: 0 for the full run, the reader's version for What's New.
     ///   - repository: where the resume page is read from and saved to.
+    ///   - cities: the bundled city list the location step offers from.
     init(
         locationService: any LocationService,
         notificationService: any NotificationService,
         completeOnboarding: CompleteOnboardingUseCase,
         tips: any OnboardingTipReporting = OnboardingTipReporter(),
         locale: Locale = .autoupdatingCurrent,
+        cities: any OfflineCityRepositoring = BundledOfflineCityRepository(),
         catalog: any OnboardingCatalog = NoorOnboardingCatalog(),
         platform: OnboardingPlatform = .phone,
         seenVersion: Int = 0,
@@ -118,7 +125,8 @@ final class OnboardingViewModel {
         let pages = catalog.pages(for: platform, seenVersion: seenVersion)
         self.pages = pages
         self.isWhatsNew = seenVersion > 0
-        self.preselectedCity = OfflineCity.preselected(for: locale)
+        self.cityChoices = cities.suggestions(for: locale)
+        self.preselectedCity = cities.preselected(for: locale)
 
         // Resume where the run left off before the relaunch, if that page is in this run.
         let resumed = repository?.resumePageID.flatMap { id in pages.firstIndex { $0.id == id } }

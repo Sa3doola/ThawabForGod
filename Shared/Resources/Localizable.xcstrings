@@ -133,6 +133,23 @@
         }
       }
     },
+    "licence_cc_by_4" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المشاع الإبداعي — نسب المصنف ٤٫٠"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creative Commons Attribution 4.0"
+          }
+        }
+      }
+    },
     "location_denied_automatic_warning" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -503,6 +520,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search Cities"
+          }
+        }
+      }
+    },
+    "source_cities_attribution" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جيونيمز — أسماء المدن وإحداثياتها ومناطقها الزمنية"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GeoNames — city names, coordinates and time zones"
+          }
+        }
+      }
+    },
+    "source_cities_note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختيرت وعُدّلت لهذا التطبيق: صُحّح بعض الأسماء أو أُضيف، وقُرّبت الإحداثيات. لم تُراجَع الأسماء العربية بعد."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected and adapted for this app: some names corrected or added, coordinates rounded. The Arabic names have not yet been reviewed."
+          }
+        }
+      }
+    },
+    "source_cities_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قائمة المدن"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "City List"
           }
         }
       }
@@ -1509,91 +1577,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel"
-          }
-        }
-      }
-    },
-    "city_alexandria" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الإسكندرية"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alexandria"
-          }
-        }
-      }
-    },
-    "city_cairo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "القاهرة"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cairo"
-          }
-        }
-      }
-    },
-    "city_madinah" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "المدينة المنورة"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Madinah"
-          }
-        }
-      }
-    },
-    "city_makkah" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مكة المكرمة"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Makkah"
-          }
-        }
-      }
-    },
-    "city_riyadh" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الرياض"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Riyadh"
           }
         }
       }

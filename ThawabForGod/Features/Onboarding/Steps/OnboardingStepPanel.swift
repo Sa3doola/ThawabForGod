@@ -101,7 +101,7 @@ private struct LocationPanel: View {
     }
 }
 
-/// The five bundled cities and *Other* (plan D7), as chips that wrap.
+/// A handful of cities from the bundled list and *Other* (plan D7), as chips that wrap.
 private struct OfflineCityPicker: View {
     let viewModel: OnboardingViewModel
 
@@ -115,9 +115,9 @@ private struct OfflineCityPicker: View {
                 .foregroundStyle(theme.textPrimary)
 
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: AppSpacing.sm)], spacing: AppSpacing.sm) {
-                ForEach(OfflineCity.allCases) { city in
+                ForEach(viewModel.cityChoices) { city in
                     chip(
-                        title: l10n.string(city.nameKey),
+                        title: city.name(in: l10n.language),
                         isSelected: viewModel.state.draft.city == city && !viewModel.showsManualCoordinates
                     ) {
                         viewModel.select(city: city)

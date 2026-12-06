@@ -186,6 +186,17 @@ nonisolated extension AttributionSource {
             noteKey: nil,
             url: nil
         ),
+        // The offline city list. CC BY 4.0 asks for the source, the licence and a statement of
+        // what was changed, which is what the three keys say; `Tools/CityBuilder/README.md` lists
+        // the changes themselves.
+        AttributionSource(
+            id: "cities",
+            titleKey: .sourceCitiesTitle,
+            attributionKey: .sourceCitiesAttribution,
+            licenceKey: .licenceCCBY4,
+            noteKey: .sourceCitiesNote,
+            url: URL(string: "https://www.geonames.org")!
+        ),
         AttributionSource(
             id: "adhan",
             titleKey: .sourceAdhanTitle,

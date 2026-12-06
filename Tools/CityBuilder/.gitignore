@@ -1,0 +1,2 @@
+# GeoNames downloads: large, and re-fetched by the script whenever missing.
+.cache/

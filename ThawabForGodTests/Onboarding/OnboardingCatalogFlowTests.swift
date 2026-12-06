@@ -122,27 +122,14 @@ struct OnboardingCatalogTests {
     }
 }
 
-// MARK: - Offline cities
+// The offline cities themselves are tested in `OfflineCityDatasetTests`.
 
-struct OfflineCityTests {
-
-    @Test(arguments: [
-        ("ar_EG", OfflineCity?.some(.cairo)),
-        ("en_SA", OfflineCity?.some(.makkah)),
-        ("en_GB", OfflineCity?.none),
-        ("ar_AE", OfflineCity?.none),
-    ])
-    func theRegionPreselectsACity(identifier: String, expected: OfflineCity?) {
-        #expect(OfflineCity.preselected(for: Locale(identifier: identifier)) == expected)
-    }
-
-    @Test func everyCityIsAPlausiblePointInTheRegion() {
-        for city in OfflineCity.allCases {
-            // Every one of the five sits between 20°N–32°N and 29°E–47°E.
-            #expect((20...32).contains(city.coordinates.latitude), "\(city)")
-            #expect((29...47).contains(city.coordinates.longitude), "\(city)")
-        }
-    }
+/// The bundled list, and the few cities these tests name by id.
+private enum Cities {
+    static let repository = BundledOfflineCityRepository()
+    static var cairo: OfflineCity { repository.city(id: OfflineCityIDs.cairo)! }
+    static var madinah: OfflineCity { repository.city(id: OfflineCityIDs.madinah)! }
+    static var riyadh: OfflineCity { repository.city(id: OfflineCityIDs.riyadh)! }
 }
 
 // MARK: - Draft
@@ -163,8 +150,8 @@ struct OnboardingDraftTests {
 
     @Test func aCityIsALocationAndTypedCoordinatesForgetIt() {
         var draft = OnboardingDraft()
-        draft.set(city: .riyadh)
-        #expect(draft.coordinates == OfflineCity.riyadh.coordinates)
+        draft.set(city: Cities.riyadh)
+        #expect(draft.coordinates == Cities.riyadh.coordinates)
         #expect(draft.touched == [.location])
 
         draft.set(coordinates: Coordinates(latitude: 1, longitude: 2))
@@ -422,8 +409,8 @@ struct OnboardingPagedFlowTests {
 
         await viewModel.requestLocationPermission()
 
-        #expect(viewModel.state.draft.city == .cairo)
-        #expect(viewModel.state.coordinates == OfflineCity.cairo.coordinates)
+        #expect(viewModel.state.draft.city == Cities.cairo)
+        #expect(viewModel.state.coordinates == Cities.cairo.coordinates)
     }
 
     @Test func aDenialElsewhereSelectsNothing() async {
@@ -441,10 +428,10 @@ struct OnboardingPagedFlowTests {
         viewModel.chooseManualCoordinates()
         #expect(viewModel.showsManualCoordinates)
 
-        viewModel.select(city: .madinah)
+        viewModel.select(city: Cities.madinah)
 
         #expect(!viewModel.showsManualCoordinates)
-        #expect(viewModel.state.coordinates == OfflineCity.madinah.coordinates)
+        #expect(viewModel.state.coordinates == Cities.madinah.coordinates)
     }
 
     @Test func aWhatsNewRunHasOnlyTheNewPagesAndWritesNoSeed() {

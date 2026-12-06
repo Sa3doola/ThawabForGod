@@ -398,8 +398,10 @@ struct SettingsScreensTests {
         let noted = context.screens.about.sources.filter { $0.noteKey != nil }.map(\.id)
 
         // The two fonts whose redistribution terms were never confirmed carried the caveat too,
-        // until M3 of the Quran migration removed them with the legacy reader.
-        #expect(noted.sorted() == ["adhkar", "hadith", "names"])
+        // until M3 of the Quran migration removed them with the legacy reader. The city list's
+        // Arabic names wait on a native reader (`Tools/CityBuilder/README.md`); its note also
+        // carries CC BY 4.0's statement of changes.
+        #expect(noted.sorted() == ["adhkar", "cities", "hadith", "names"])
     }
 
     // MARK: Restoring the calculation defaults

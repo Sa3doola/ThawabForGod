@@ -26,6 +26,9 @@ final class AppContainer {
     /// inside Home so a later screen — the prayer-times sheet, a widget — shares the one cache
     /// rather than geocoding the same point again.
     let placeNameResolver: any PlaceNameResolving
+    /// The bundled city list: onboarding's chips now, the Prayer Settings picker's offline list
+    /// next. One decode for the process.
+    let offlineCities: any OfflineCityRepositoring = BundledOfflineCityRepository()
 
     /// The time, and the heartbeat every countdown runs on. One instance, because a clock has no
     /// state worth duplicating and every screen should agree about what "now" is.
@@ -599,6 +602,7 @@ final class AppContainer {
                 ),
                 version: onboardingCatalog.currentVersion
             ),
+            cities: offlineCities,
             catalog: onboardingCatalog,
             platform: onboardingPlatform,
             seenVersion: onboardingDecision == .full ? 0 : seenVersion,

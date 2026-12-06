@@ -99,6 +99,11 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case sourceQuranMushafAttribution = "source_quran_mushaf_attribution"
     case sourceQULFontsTitle = "source_qul_fonts_title"
     case sourceQULFontsAttribution = "source_qul_fonts_attribution"
+    /// The offline city list (GeoNames). The note is CC BY 4.0's "indicate if changes were made",
+    /// and the warning that the Arabic names are not yet reviewed.
+    case sourceCitiesTitle = "source_cities_title"
+    case sourceCitiesAttribution = "source_cities_attribution"
+    case sourceCitiesNote = "source_cities_note"
     /// The section of the Sources screen that lists the bundled translations and tafsirs.
     case sourcePacksSection = "source_packs_section"
     /// What a row with a bundled licence file offers to open.
@@ -113,6 +118,8 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
 
     case licenceMIT = "licence_mit"
     case licenceCCBY = "licence_cc_by"
+    /// GeoNames' licence. Its own key rather than `licenceCCBY`, which names version 3.0 (Tanzil's).
+    case licenceCCBY4 = "licence_cc_by_4"
     /// Not a licence granted by anybody — the fact that the work is old enough to need none.
     case licencePublicDomain = "licence_public_domain"
     case licenceUnsettled = "licence_unsettled"
@@ -741,11 +748,6 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     /// A language's own name, the same in every locale, so a reader can find theirs.
     case languageArabicNative = "language_arabic_native"
     case languageEnglishNative = "language_english_native"
-    case cityCairo = "city_cairo"
-    case cityAlexandria = "city_alexandria"
-    case cityMakkah = "city_makkah"
-    case cityMadinah = "city_madinah"
-    case cityRiyadh = "city_riyadh"
 
     // MARK: Tips
 
