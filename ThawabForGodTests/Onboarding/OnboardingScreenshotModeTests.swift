@@ -33,12 +33,12 @@ struct OnboardingScreenshotModeTests {
     @Test func theScreenshotOptionsAreParsed() {
         let options = OnboardingLaunchOptions(arguments: [
             "Noor", "-screenshotMode", "YES", "-appearance", "dark",
-            "-onboardingOpen", "noor://hadith", "-onboardingSettingsRoute", "reminders",
+            "-onboardingOpen", "noor://hadith", "-onboardingSettingsRoute", "prayerTimes",
         ])
         #expect(options.screenshotMode)
         #expect(options.appearance == .dark)
         #expect(options.openLink == .hadith)
-        #expect(options.settingsRoute == .reminders)
+        #expect(options.settingsRoute == .prayerTimes)
     }
 }
 #endif

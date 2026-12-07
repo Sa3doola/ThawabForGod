@@ -41,7 +41,11 @@ final class OnboardingScreenshotTests: XCTestCase {
 
     func testRemindersSettings() throws {
         try XCTSkipIf(TestPlatform.isMac, "The Mac reaches Settings through its own scene (⌘,); captured by hand.")
-        let app = launch(["-onboardingSettingsRoute", "reminders"])
+        let app = launch(["-onboardingSettingsRoute", "prayerTimes"])
+        let title = Self.language == "ar" ? "إعدادات الصلاة" : "Prayer Settings"
+        let openSettings = app.buttons[title]
+        XCTAssertTrue(openSettings.waitForExistence(timeout: 10))
+        openSettings.tap()
         XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 10))
         capture(app, "remindersSettings")
     }

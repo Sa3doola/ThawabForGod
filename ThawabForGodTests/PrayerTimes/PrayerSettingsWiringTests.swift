@@ -24,16 +24,38 @@ struct PrayerSettingsWiringTests {
     /// 2026-06-15 10:00 UTC: a day every method can compute in both cities.
     private let now = Date(timeIntervalSince1970: 1_781_517_600)
 
-    private func makeContainer(_ store: InMemorySettingsStore) throws -> AppContainer {
+    private func makeContainer(
+        _ store: InMemorySettingsStore,
+        notifications: MockNotificationService? = nil
+    ) throws -> AppContainer {
         AppContainer(
             settingsStore: store,
             persistence: try PersistenceController(inMemory: true),
             locationService: MockLocationService(),
             clock: TestClock(now),
-            notificationService: MockNotificationService(),
+            notificationService: notifications ?? MockNotificationService(),
             widgets: NoWidgets(),
             registersBackgroundRefresh: false
         )
+    }
+
+    /// Done uses the production factory and triggers one refresh. RootView no longer observes
+    /// the calculation/reminder mirrors to start a second request after apply propagates them.
+    @Test func oneDoneRefreshesOnceThroughTheProductionFactory() async throws {
+        let notifications = MockNotificationService()
+        let container = try makeContainer(InMemorySettingsStore(), notifications: notifications)
+        let settings = container.makePrayerSettingsViewModel()
+        let method: PrayerCalculationMethod = settings.draft.calculation.method == .egyptian
+            ? .karachi : .egyptian
+        settings.select(method: method)
+        settings.setReminder(false, for: .isha)
+
+        let refresh = try #require(settings.requestDone())
+        await refresh.value
+
+        #expect(notifications.refreshCount == 1)
+        #expect(container.calculationSettings().config.method == method)
+        #expect(!container.reminderPreferences.isEnabled(.isha))
     }
 
     /// Stores a manual pick the way Done would.

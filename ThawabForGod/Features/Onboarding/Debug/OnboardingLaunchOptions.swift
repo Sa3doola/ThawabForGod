@@ -39,7 +39,7 @@ nonisolated struct OnboardingLaunchOptions: Equatable, Sendable {
     /// `-onboardingOpen noor://…`: a link to open once Home is up — how a screenshot run reaches
     /// each screen.
     var openLink: DeepLink?
-    /// `-onboardingSettingsRoute reminders`: a Settings screen to push after `openLink`, for the
+    /// `-onboardingSettingsRoute prayerTimes`: a Settings screen to push after `openLink`, for the
     /// screens no link reaches.
     var settingsRoute: SettingsRoute?
 

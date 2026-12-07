@@ -84,6 +84,7 @@ struct ThawabForGodApp: App {
             NavigationStack(path: $coordinator.path) {
                 SettingsView(
                     container: container.settings,
+                    makePrayerSettingsSheet: container.makePrayerSettingsSheet,
                     coordinator: container.settingsCoordinator
                 )
             }

@@ -29,8 +29,10 @@ import SwiftUI
 /// exactly what a row needs and exactly what a tab item needs.
 struct SettingsView: View {
     let container: SettingsScreens
+    let makePrayerSettingsSheet: @MainActor () -> PrayerSettingsSheet
 
     @Bindable var coordinator: SettingsCoordinator
+    @State private var isShowingPrayerSettings = false
 
     @Environment(LocalizationManager.self) private var l10n
 
@@ -41,6 +43,9 @@ struct SettingsView: View {
             // screen knowing how deep it is — on the Mac too, where the push covers the tabbed
             // window rather than sliding beside it.
             .navigationDestination(for: SettingsRoute.self, destination: screen)
+            .sheet(isPresented: $isShowingPrayerSettings) {
+                makePrayerSettingsSheet()
+            }
     }
 
     #if os(macOS)
@@ -66,7 +71,13 @@ struct SettingsView: View {
         Form {
             Section {
                 ForEach(SettingsRoute.root, id: \.self) { route in
-                    SettingsIconRow(route: route) { coordinator.show(route) }
+                    SettingsIconRow(route: route) {
+                        if route == .prayerTimes {
+                            isShowingPrayerSettings = true
+                        } else {
+                            coordinator.show(route)
+                        }
+                    }
                 }
             }
         }
@@ -86,11 +97,14 @@ struct SettingsView: View {
         case .languageAndFormat:
             LanguageFormatSettingsView(viewModel: container.languageAndFormat)
 
-        case .prayerCalculation:
-            PrayerCalculationSettingsView(viewModel: container.prayerCalculation)
-
-        case .reminders:
-            RemindersSettingsView(viewModel: container.reminders)
+        case .prayerTimes:
+            Form {
+                Button {
+                    isShowingPrayerSettings = true
+                } label: {
+                    Label(l10n.string(.prayerSettingsTitle), systemImage: route.symbol)
+                }
+            }
 
         case .calendar:
             CalendarSettingsView(viewModel: container.calendar)
@@ -137,8 +151,6 @@ protocol SettingsScreens {
     var homeCustomization: HomeCustomizationViewModel { get }
     var appearance: AppearanceSettingsViewModel { get }
     var languageAndFormat: LanguageFormatSettingsViewModel { get }
-    var prayerCalculation: PrayerCalculationSettingsViewModel { get }
-    var reminders: RemindersSettingsViewModel { get }
     var calendar: HijriCalendarViewModel { get }
     var tips: TipsSettingsViewModel { get }
     var about: AboutViewModel { get }

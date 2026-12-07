@@ -17,8 +17,7 @@ nonisolated enum SettingsRoute: String, CaseIterable, Hashable, Sendable {
     case homeCustomization
     case appearance
     case languageAndFormat
-    case prayerCalculation
-    case reminders
+    case prayerTimes
 
     /// The Islamic calendar's own preferences: Gregorian dates, week start, dots, Hijri offset.
     case calendar
@@ -60,8 +59,8 @@ nonisolated enum SettingsRoute: String, CaseIterable, Hashable, Sendable {
             false
             #endif
 
-        case .homeCustomization, .appearance, .languageAndFormat, .prayerCalculation,
-             .reminders, .calendar, .quran, .tips, .about, .sources, .quranPacks:
+        case .homeCustomization, .appearance, .languageAndFormat, .prayerTimes,
+             .calendar, .quran, .tips, .about, .sources, .quranPacks:
             true
         }
     }
@@ -71,8 +70,7 @@ nonisolated enum SettingsRoute: String, CaseIterable, Hashable, Sendable {
         case .homeCustomization: .homeCustomizeTitle
         case .appearance: .settingsAppearanceSection
         case .languageAndFormat: .settingsFormatSection
-        case .prayerCalculation: .settingsCalculationSection
-        case .reminders: .settingsRemindersSection
+        case .prayerTimes: .prayerSettingsTitle
         case .calendar: .calendarTitle
         case .quran: .settingsQuranSection
         case .tips: .settingsTipsSection
@@ -89,8 +87,7 @@ nonisolated enum SettingsRoute: String, CaseIterable, Hashable, Sendable {
         case .homeCustomization: "square.grid.2x2"
         case .appearance: "paintpalette"
         case .languageAndFormat: "textformat"
-        case .prayerCalculation: "sun.and.horizon"
-        case .reminders: "bell"
+        case .prayerTimes: "sun.and.horizon"
         case .calendar: "calendar"
         case .quran: "book"
         case .quranPacks: "books.vertical"

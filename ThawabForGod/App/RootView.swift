@@ -62,13 +62,6 @@ struct RootView: View {
             .task(id: container.localizationManager.language) {
                 await container.prayerTimesRefresher.refresh()
             }
-            // Temporary, and removed with T13: the old Calculation and Reminders screens still
-            // write through `CalculationSettings` and `ReminderPreferences` directly, outside the
-            // apply pipeline, so their changes are caught here. An apply also changes this key,
-            // which costs at most one coalesced extra run.
-            .onChange(of: legacySettingsKey) { _, _ in
-                Task { await container.prayerTimesRefresher.refresh() }
-            }
             // And on every return to the foreground, which is what keeps the window from running
             // dry between launches.
             .onChange(of: scenePhase) { _, phase in
@@ -118,17 +111,4 @@ struct RootView: View {
         }
     }
 
-    /// What the two pre-sheet Settings screens can change. Removed with them in T13.
-    private var legacySettingsKey: ReminderRefreshKey {
-        ReminderRefreshKey(
-            config: container.calculationSettings().config,
-            enabledPrayers: container.reminderPreferences.enabledPrayers
-        )
-    }
-}
-
-/// `Equatable` rather than `Hashable` because that is all `task(id:)` asks for.
-private struct ReminderRefreshKey: Equatable {
-    let config: CalculationConfig
-    let enabledPrayers: Set<Prayer>
 }

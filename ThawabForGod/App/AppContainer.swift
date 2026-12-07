@@ -779,6 +779,16 @@ final class AppContainer {
         )
     }
 
+    /// A fresh draft and picker for each presentation, shared by Today and Settings.
+    func makePrayerSettingsSheet() -> PrayerSettingsSheet {
+        let settings = makePrayerSettingsViewModel()
+        return PrayerSettingsSheet(
+            viewModel: settings,
+            locationPicker: makeLocationPickerViewModel(settings: settings),
+            notificationService: notificationService
+        )
+    }
+
     func makeLocationPickerViewModel(settings: PrayerSettingsViewModel) -> LocationPickerViewModel {
         LocationPickerViewModel(
             settings: settings,
@@ -833,11 +843,6 @@ final class AppContainer {
         let appearance = AppearanceSettingsViewModel(theme: themeManager, appIcons: nil)
         #endif
         let languageAndFormat = LanguageFormatSettingsViewModel(localization: localizationManager)
-        let prayerCalculation = PrayerCalculationSettingsViewModel(calculation: calculationSettings())
-        let reminders = RemindersSettingsViewModel(
-            reminders: reminderPreferences,
-            notifications: notificationService
-        )
         let tips = TipsSettingsViewModel(resetTips: ResetTipsUseCase(tips: tipsService))
 
         #if os(macOS)
@@ -845,8 +850,6 @@ final class AppContainer {
             homeCustomization: homeCustomization,
             appearance: appearance,
             languageAndFormat: languageAndFormat,
-            prayerCalculation: prayerCalculation,
-            reminders: reminders,
             calendar: hijriCalendarViewModel(),
             tips: tips,
             about: aboutViewModel,
@@ -863,8 +866,6 @@ final class AppContainer {
             homeCustomization: homeCustomization,
             appearance: appearance,
             languageAndFormat: languageAndFormat,
-            prayerCalculation: prayerCalculation,
-            reminders: reminders,
             calendar: hijriCalendarViewModel(),
             tips: tips,
             about: aboutViewModel,

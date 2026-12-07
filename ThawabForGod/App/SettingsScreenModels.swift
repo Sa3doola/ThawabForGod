@@ -16,8 +16,6 @@ struct SettingsScreenModels: SettingsScreens {
     let homeCustomization: HomeCustomizationViewModel
     let appearance: AppearanceSettingsViewModel
     let languageAndFormat: LanguageFormatSettingsViewModel
-    let prayerCalculation: PrayerCalculationSettingsViewModel
-    let reminders: RemindersSettingsViewModel
     let calendar: HijriCalendarViewModel
     let tips: TipsSettingsViewModel
     let about: AboutViewModel

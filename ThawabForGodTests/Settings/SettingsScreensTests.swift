@@ -13,7 +13,7 @@ import Testing
 /// store — because a copy living on a view model would pass a naive "did the property change"
 /// test and still leave the rest of the app on the old value.
 ///
-/// One suite for the six screens rather than six suites, because they share the whole of their
+/// One suite for the remaining screens rather than one suite per screen, because they share
 /// scaffolding: the same store, the same managers, wired the way the composition root wires them.
 @MainActor
 struct SettingsScreensTests {
@@ -23,9 +23,6 @@ struct SettingsScreensTests {
         let store: InMemorySettingsStore
         let theme: ThemeManager
         let localization: LocalizationManager
-        let calculation: CalculationSettings
-        let reminders: ReminderPreferences
-        let notifications: MockNotificationService
         let tips: SpyTipsService
     }
 
@@ -47,10 +44,6 @@ struct SettingsScreensTests {
             timeFormatting: LocaleTimeFormattingService(),
             language: language
         )
-        // What the composition root does: an empty store means the region's recommendation.
-        let calculation = CalculationSettings(config: store.effectiveCalculationConfig(), settingsStore: store)
-        let reminders = ReminderPreferences(settingsStore: store)
-        let notifications = MockNotificationService(status: .authorized)
         let tips = SpyTipsService()
 
         // Named first, because `#if` is not allowed inside an argument list and the field below
@@ -70,11 +63,6 @@ struct SettingsScreensTests {
         let languageAndFormat = LanguageFormatSettingsViewModel(
             localization: localization,
             now: { Self.fixedNow }
-        )
-        let prayerCalculation = PrayerCalculationSettingsViewModel(calculation: calculation)
-        let remindersScreen = RemindersSettingsViewModel(
-            reminders: reminders,
-            notifications: notifications
         )
         let tipsScreen = TipsSettingsViewModel(resetTips: ResetTipsUseCase(tips: tips))
         let quranSettingsStore = QuranReaderSettings(settingsStore: store)
@@ -96,8 +84,6 @@ struct SettingsScreensTests {
             homeCustomization: homeCustomization,
             appearance: appearance,
             languageAndFormat: languageAndFormat,
-            prayerCalculation: prayerCalculation,
-            reminders: remindersScreen,
             calendar: HijriCalendarViewModel.testing(store: store),
             tips: tipsScreen,
             about: AboutViewModel(),
@@ -115,8 +101,6 @@ struct SettingsScreensTests {
             homeCustomization: homeCustomization,
             appearance: appearance,
             languageAndFormat: languageAndFormat,
-            prayerCalculation: prayerCalculation,
-            reminders: remindersScreen,
             calendar: HijriCalendarViewModel.testing(store: store),
             tips: tipsScreen,
             about: AboutViewModel(),
@@ -129,9 +113,6 @@ struct SettingsScreensTests {
             store: store,
             theme: theme,
             localization: localization,
-            calculation: calculation,
-            reminders: reminders,
-            notifications: notifications,
             tips: tips
         )
     }
@@ -164,11 +145,9 @@ struct SettingsScreensTests {
 
         context.theme.select(accent: .rose)
         context.localization.select(numberSystem: .arabicIndic)
-        context.calculation.select(method: .qatar)
 
         #expect(context.screens.appearance.accent == .rose)
         #expect(context.screens.languageAndFormat.numberSystem == .arabicIndic)
-        #expect(context.screens.prayerCalculation.method == .qatar)
     }
 
     // MARK: Language and format
@@ -227,116 +206,6 @@ struct SettingsScreensTests {
         context.screens.languageAndFormat.clockFormat = .twelveHour
         #expect(context.screens.languageAndFormat.clockSample.contains("5"))
         #expect(!context.screens.languageAndFormat.clockSample.contains("17"))
-    }
-
-    // MARK: Prayer calculation
-
-    @Test func settingTheMethodDrivesTheSharedCalculationSettings() {
-        let context = makeContext()
-
-        context.screens.prayerCalculation.method = .northAmerica
-
-        #expect(context.calculation.config.method == .northAmerica)
-        #expect(context.store.string(for: .calculationMethod) == PrayerCalculationMethod.northAmerica.rawValue)
-    }
-
-    @Test func settingTheMadhabDrivesTheSharedCalculationSettings() {
-        let context = makeContext()
-
-        context.screens.prayerCalculation.madhab = .hanafi
-
-        #expect(context.calculation.config.madhab == .hanafi)
-        #expect(context.store.string(for: .asrMadhab) == AsrMadhab.hanafi.rawValue)
-    }
-
-    /// The whole point of the slice, in one test: a method chosen on this screen is the config
-    /// Home's next recompute asks with. The view supplies only the `onChange` that calls
-    /// `refresh()`; everything below it is here.
-    @Test func changingTheMethodReachesThePrayerTimeCalculation() {
-        let context = makeContext()
-        let day = PrayerTimeFixtures.day(2026, 6, 15)
-        let repository = RecordingPrayerTimeRepository(schedules: [day: PrayerTimeFixtures.schedule(on: day)])
-        let home = HomeViewModel(
-            useCase: GetPrayerScheduleUseCase(repository: repository, calendar: PrayerTimeFixtures.calendar),
-            getLayout: HomeLayoutFixtures.getLayout(),
-            coordinates: .makkah,
-            hijriDates: StubHijriDateService(),
-            calculation: context.calculation,
-            tips: SpyHomeTipReporter(),
-            clock: TestClock(PrayerTimeFixtures.instant(day, hour: 13))
-        )
-
-        context.screens.prayerCalculation.method = .singapore
-        context.screens.prayerCalculation.madhab = .hanafi
-        home.refresh()
-
-        #expect(home.config == CalculationConfig(method: .singapore, madhab: .hanafi))
-        #expect(repository.requestedConfigs.last == CalculationConfig(method: .singapore, madhab: .hanafi))
-    }
-
-    // MARK: Reminders
-
-    /// Sunrise has no toggle because it starts no prayer — the screen must offer five switches,
-    /// not six.
-    @Test func onlyTheObligatoryPrayersCanBeReminded() {
-        let context = makeContext()
-
-        #expect(context.screens.reminders.remindablePrayers == [.fajr, .dhuhr, .asr, .maghrib, .isha])
-    }
-
-    /// Every reminder is on before anyone has opened this screen — and nothing has been written
-    /// to say so, because a default that gets persisted stops being a default.
-    @Test func remindersStartOnWithoutBeingWritten() {
-        let context = makeContext()
-
-        #expect(
-            context.screens.reminders.remindablePrayers
-                .allSatisfy(context.screens.reminders.isEnabled)
-        )
-        #expect(SettingsKey.allCases.allSatisfy { context.store.bool(for: $0) == nil })
-    }
-
-    @Test func switchingAReminderOffDrivesThePreferencesAndPersists() {
-        let context = makeContext()
-
-        context.screens.reminders.setEnabled(false, for: .fajr)
-
-        #expect(context.screens.reminders.isEnabled(.fajr) == false)
-        #expect(context.reminders.enabledPrayers.contains(.fajr) == false)
-        #expect(context.store.bool(for: .reminderFajr) == false)
-        // The others are untouched, and still unwritten.
-        #expect(context.screens.reminders.isEnabled(.dhuhr))
-        #expect(context.store.bool(for: .reminderDhuhr) == nil)
-    }
-
-    @Test func switchingAReminderBackOnPersistsThatToo() {
-        let context = makeContext()
-
-        context.screens.reminders.setEnabled(false, for: .isha)
-        context.screens.reminders.setEnabled(true, for: .isha)
-
-        #expect(context.screens.reminders.isEnabled(.isha))
-        #expect(context.store.bool(for: .reminderIsha) == true)
-    }
-
-    /// The status starts unknown rather than assumed: a screen that guessed "allowed" would show
-    /// live-looking switches to someone iOS is dropping every notification for.
-    @Test func theNotificationStatusIsUnknownUntilAsked() async {
-        let context = makeContext()
-        #expect(context.screens.reminders.notificationsAllowed == nil)
-
-        await context.screens.reminders.loadNotificationStatus()
-
-        #expect(context.screens.reminders.notificationsAllowed == true)
-    }
-
-    @Test func arefusedPermissionIsReportedAsSuch() async {
-        let context = makeContext()
-        context.notifications.status = .denied
-
-        await context.screens.reminders.loadNotificationStatus()
-
-        #expect(context.screens.reminders.notificationsAllowed == false)
     }
 
     // MARK: Tips
@@ -404,51 +273,6 @@ struct SettingsScreensTests {
         #expect(noted.sorted() == ["adhkar", "cities", "hadith", "names"])
     }
 
-    // MARK: Restoring the calculation defaults
-
-    @Test func thereIsNothingToRestoreUntilSomethingIsChanged() {
-        let context = makeContext()
-
-        #expect(context.screens.prayerCalculation.hasChoices == false)
-
-        // Any method but the one this machine's region recommends, so the test holds everywhere.
-        let recommended = CalculationConfig.recommended().method
-        context.screens.prayerCalculation.method = recommended == .karachi ? .egyptian : .karachi
-
-        #expect(context.screens.prayerCalculation.hasChoices)
-    }
-
-    /// The reset clears the keys rather than writing today's defaults into them, so "never
-    /// opinionated" stays distinguishable from "chose what the default happens to be" — the
-    /// standing rule for every preference in this app.
-    @Test func restoringDefaultsClearsTheKeysRatherThanStoringThem() {
-        let context = makeContext()
-
-        context.screens.prayerCalculation.method = .karachi
-        context.screens.prayerCalculation.madhab = .hanafi
-        #expect(context.store.string(for: .calculationMethod) != nil)
-
-        context.screens.prayerCalculation.reset()
-
-        // The region's recommendation, which is what an unset pair means everywhere.
-        #expect(context.screens.prayerCalculation.method == CalculationConfig.recommended().method)
-        #expect(context.screens.prayerCalculation.madhab == CalculationConfig.recommended().madhab)
-        #expect(context.store.string(for: .calculationMethod) == nil)
-        #expect(context.store.string(for: .asrMadhab) == nil)
-    }
-
-    /// The shared object, not a copy: Home computes from the same `CalculationSettings`, so a
-    /// reset here has to reach it too.
-    @Test func restoringDefaultsReachesTheSharedCalculationSettings() {
-        let context = makeContext()
-
-        context.screens.prayerCalculation.method = .tehran
-        #expect(context.calculation.config.method == .tehran)
-
-        context.screens.prayerCalculation.reset()
-
-        #expect(context.calculation.config == .recommended())
-    }
 }
 
 /// The root list itself, and the two things kept off it.
@@ -483,6 +307,11 @@ struct SettingsRouteTests {
 
     @Test func homeCustomizationComesFirst() {
         #expect(SettingsRoute.root.first == .homeCustomization)
+    }
+
+    @Test func onePrayerTimesEntryReplacesTheImmediateWriteScreens() {
+        #expect(SettingsRoute.root.filter { $0 == .prayerTimes }.count == 1)
+        #expect(SettingsRoute.prayerTimes.titleKey == .prayerSettingsTitle)
     }
 
     /// A row with no title is a row nobody can read, and a symbol name is a string the compiler

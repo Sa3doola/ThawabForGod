@@ -16,7 +16,7 @@ so the simulator's real install is untouched:
 - every reminder on, onboarding done, every tip hidden;
 - `-appearance light|dark` for this launch only.
 
-Screens are reached with `-onboardingOpen noor://…`, `-onboardingSettingsRoute reminders` and the
+Screens are reached with `-onboardingOpen noor://…`, `-onboardingSettingsRoute prayerTimes` and the
 Quran's own launch options.
 
 ## Run it
@@ -52,7 +52,7 @@ xcodebuild test -scheme ThawabForGod -project ThawabForGod.xcodeproj \
 |---|---|---|
 | `home` | launch | Location, Welcome |
 | `prayerTimes` | `noor://prayer-times` | Location (second camera stop) |
-| `remindersSettings` | `-onboardingSettingsRoute reminders` (iOS; the Mac's is by hand) | Notifications |
+| `remindersSettings` | `-onboardingSettingsRoute prayerTimes`, then open the Prayer Settings sheet (iOS; the Mac's is by hand) | Notifications |
 | `mushaf` | `-quranMode mushaf -quranPage 50` | Mushaf |
 | `quranSeparated` | `-quranMode separated -quranSurah 2 -quranAyah 255 -quranPanel 2:255` | Quran |
 | `hadith` | `noor://hadith` | Hadith |
