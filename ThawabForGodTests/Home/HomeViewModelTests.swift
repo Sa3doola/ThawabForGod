@@ -17,6 +17,8 @@ struct HomeViewModelTests {
         at now: Date,
         days: [Date]? = nil,
         failure: PrayerTimeError? = nil,
+        todaySchedule: PrayerSchedule? = nil,
+        prayerLocation: @escaping () -> PrayerLocation = { .automatic },
         hijriDates: any HijriDateServicing = StubHijriDateService(),
         calculation: CalculationSettings? = nil,
         tips: any HomeTipReporting = SpyHomeTipReporter(),
@@ -29,7 +31,12 @@ struct HomeViewModelTests {
         let repository: StubPrayerTimeRepository = if let failure {
             StubPrayerTimeRepository(failure: failure)
         } else {
-            PrayerTimeFixtures.repository(days: days ?? [today, tomorrow])
+            StubPrayerTimeRepository(schedules: Dictionary(uniqueKeysWithValues:
+                (days ?? [today, tomorrow]).map { day in
+                    (day, day == today ? todaySchedule ?? PrayerTimeFixtures.schedule(on: day)
+                                       : PrayerTimeFixtures.schedule(on: day))
+                }
+            ))
         }
 
         let clock = TestClock(now)
@@ -40,6 +47,7 @@ struct HomeViewModelTests {
             ),
             getLayout: HomeLayoutFixtures.getLayout(settingsStore),
             coordinates: .makkah,
+            prayerLocation: prayerLocation,
             placeNames: placeNames,
             reachability: reachability,
             hijriDates: hijriDates,
@@ -106,6 +114,32 @@ struct HomeViewModelTests {
 
         #expect(viewModel.phase == .unavailable)
         #expect(viewModel.countdown == 0)
+        #expect(viewModel.night == nil)
+    }
+
+    @Test func theCardExposesTheDisplayedDaysNight() {
+        let night = NightTimes(
+            middleOfNight: PrayerTimeFixtures.instant(today, hour: 24),
+            lastThirdOfNight: PrayerTimeFixtures.instant(today, hour: 26)
+        )
+        let schedule = PrayerSchedule(day: today, times: PrayerTimeFixtures.schedule(on: today).times, night: night)
+        let (viewModel, _) = makeViewModel(
+            at: PrayerTimeFixtures.instant(today, hour: 13),
+            todaySchedule: schedule
+        )
+
+        #expect(viewModel.night == nil)
+        viewModel.refresh()
+        #expect(viewModel.night == night)
+    }
+
+    @Test func aDayWithoutNightKeepsItsSixTimes() throws {
+        let (viewModel, _) = makeViewModel(at: PrayerTimeFixtures.instant(today, hour: 13))
+
+        viewModel.refresh()
+
+        #expect(try ready(viewModel).schedule.times.count == 6)
+        #expect(viewModel.night == nil)
     }
 
     // MARK: Ticking
@@ -494,6 +528,23 @@ struct HomeViewModelTests {
     }
 
     // MARK: The city name
+
+    @Test func manualCityNameIsAvailableWithoutGeocoding() {
+        let city = ManualPlace(
+            coordinates: Coordinates(latitude: 30.0626, longitude: 31.2497),
+            name: "Cairo",
+            timeZoneID: "Africa/Cairo"
+        )
+        let (viewModel, _) = makeViewModel(
+            at: PrayerTimeFixtures.instant(today, hour: 13),
+            prayerLocation: { .manual(city) },
+            reachability: StubReachability(isOnline: false)
+        )
+
+        viewModel.reload(coordinates: city.coordinates)
+
+        #expect(viewModel.placeName == "Cairo")
+    }
 
     /// The card is complete before the name arrives and complete again after it — the coordinates
     /// work offline, and only the name needs a network.

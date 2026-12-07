@@ -47,6 +47,7 @@ struct NextPrayerCard: View {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
                 NextPrayerHeadline(
                     state: state,
+                    hijriDate: viewModel.hijriDate,
                     placeName: viewModel.placeName,
                     placeTimeCaptionName: viewModel.placeTimeCaptionName
                 )
@@ -60,6 +61,10 @@ struct NextPrayerCard: View {
             .padding(.horizontal, AppSpacing.xl)
 
             DayPrayerStrip(state: state)
+
+            if let night = viewModel.night {
+                NightTimesStrip(night: night, timeZone: state.timeZone)
+            }
         }
         .padding(.top, AppSpacing.xl)
         // Less than the top, because the strip brings its own: `DayPrayerEntry` pads itself
@@ -97,6 +102,59 @@ private struct DayPrayerStrip: View {
     var body: some View {
         DayPrayerRow(state: state)
             .padding(.horizontal, AppSpacing.sm)
+    }
+}
+
+/// The two divisions of tonight sit under the six daily markers on the same ramp.
+private struct NightTimesStrip: View {
+    let night: NightTimes
+    let timeZone: TimeZone
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: AppSpacing.sm) {
+            Rectangle()
+                .fill(theme.separator)
+                .frame(height: 1)
+
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: AppSpacing.sm) { entries }
+            } else {
+                HStack(alignment: .top, spacing: AppSpacing.md) { entries }
+            }
+        }
+        .padding(.horizontal, AppSpacing.xl)
+    }
+
+    @ViewBuilder
+    private var entries: some View {
+        NightTimeEntry(key: .middleOfNightLabel, date: night.middleOfNight, timeZone: timeZone)
+        NightTimeEntry(key: .lastThirdOfNightLabel, date: night.lastThirdOfNight, timeZone: timeZone)
+    }
+}
+
+private struct NightTimeEntry: View {
+    let key: L10nKey
+    let date: Date
+    let timeZone: TimeZone
+
+    @Environment(LocalizationManager.self) private var l10n
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+            Text(l10n.string(key))
+                .appFont(.caption)
+                .foregroundStyle(theme.textSecondary)
+            Text(l10n.timeString(date, in: timeZone))
+                .appFont(.callout, weight: .semibold)
+                .foregroundStyle(theme.textPrimary)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -164,6 +222,7 @@ private struct NextPrayerRail: View {
 /// palette for `Theme.onDayRamp`, so those names resolve to the fixed on-ramp ink here.
 private struct NextPrayerHeadline: View {
     let state: NextPrayerState
+    let hijriDate: HijriDate
     let placeName: String?
     /// The city whose clock the times are on, when it is not the device's. See
     /// `HomeViewModel.placeTimeCaptionName`.
@@ -175,6 +234,20 @@ private struct NextPrayerHeadline: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text(HijriDateLabel.text(for: hijriDate, l10n: l10n))
+                .appFont(.footnote, weight: .medium)
+                .foregroundStyle(theme.textSecondary)
+
+            if let placeName, !placeName.isEmpty {
+                Label {
+                    Text(verbatim: placeName)
+                } icon: {
+                    Image(systemName: "location.fill")
+                }
+                .appFont(.footnote, weight: .medium)
+                .foregroundStyle(theme.textSecondary)
+            }
+
             HStack(spacing: AppSpacing.xs) {
                 Image(systemName: state.upcoming.prayer.symbol)
                     .imageScale(.medium)
@@ -202,13 +275,6 @@ private struct NextPrayerHeadline: View {
                     .foregroundStyle(theme.textSecondary)
             }
 
-            // Absent rather than empty when there is no name: the coordinates work offline, the
-            // name does not, and a placeholder would advertise a failure nobody can act on.
-//            if let placeName {
-//                Label(placeName, systemImage: "location.fill")
-//                    .appFont(.footnote, weight: .medium)
-//                    .foregroundStyle(theme.textSecondary)
-//            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -284,4 +350,100 @@ private struct NextPrayerCountdown: View {
             .monospacedDigit()
     }
 }
+
+#if DEBUG
+@MainActor
+private enum NextPrayerCardPreview {
+    @ViewBuilder
+    static func view(arabic: Bool = false, hasNight: Bool = true, hasCity: Bool = true) -> some View {
+        let store = InMemorySettingsStore()
+        let zone = TimeZone(identifier: "Africa/Cairo")!
+        let city = ManualPlace(
+            coordinates: Coordinates(latitude: 30.0626, longitude: 31.2497),
+            name: hasCity ? (arabic ? "القاهرة" : "Cairo") : nil,
+            timeZoneID: zone.identifier
+        )
+        let date = Calendar.gregorian(in: zone).date(
+            from: DateComponents(year: 2026, month: 6, day: 15, hour: 13)
+        )!
+        let model = HomeViewModel(
+            useCase: GetPrayerScheduleUseCase(repository: Repository(hasNight: hasNight)),
+            getLayout: GetHomeLayoutUseCase(repository: HomeLayoutRepository(settingsStore: store)),
+            coordinates: city.coordinates,
+            prayerLocation: { .manual(city) },
+            hijriDates: HijriDateService(timeZone: zone, events: []),
+            calculation: CalculationSettings(config: .default, settingsStore: store),
+            clock: Clock(now: date),
+            calendar: .gregorian(in: zone)
+        )
+        let _ = model.reload(coordinates: city.coordinates)
+        let l10n = localization(store: store, arabic: arabic)
+
+        if case .ready(let state) = model.phase {
+            NextPrayerCard(viewModel: model, state: state, open: {})
+                .padding()
+                .themed(ThemeManager(settingsStore: store))
+                .localized(l10n)
+                .environment(\.locale, Locale(identifier: arabic ? "ar" : "en"))
+                .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+        }
+    }
+
+    private static func localization(store: InMemorySettingsStore, arabic: Bool) -> LocalizationManager {
+        let manager = LocalizationManager(
+            settingsStore: store,
+            numberFormatting: LocaleNumberFormattingService(),
+            timeFormatting: LocaleTimeFormattingService(),
+            language: arabic ? .arabic : .english
+        )
+        if arabic { manager.select(numberSystem: .arabicIndic) }
+        return manager
+    }
+
+    private nonisolated struct Repository: PrayerTimeRepositoring {
+        let hasNight: Bool
+
+        func schedule(
+            for coordinates: Coordinates,
+            date: Date,
+            config: CalculationConfig,
+            in timeZone: TimeZone
+        ) throws -> PrayerSchedule {
+            let calendar = Calendar.gregorian(in: timeZone)
+            let day = calendar.startOfDay(for: date)
+            let hours: [(Prayer, Int)] = [
+                (.fajr, 5), (.sunrise, 6), (.dhuhr, 12),
+                (.asr, 15), (.maghrib, 18), (.isha, 20)
+            ]
+            let times = hours.map { prayer, hour in
+                PrayerTime(prayer: prayer, date: calendar.date(byAdding: .hour, value: hour, to: day)!)
+            }
+            let night = hasNight ? NightTimes(
+                middleOfNight: calendar.date(byAdding: .hour, value: 24, to: day)!,
+                lastThirdOfNight: calendar.date(byAdding: .hour, value: 26, to: day)!
+            ) : nil
+            return PrayerSchedule(day: day, times: times, night: night)
+        }
+    }
+
+    private nonisolated struct Clock: ClockService {
+        let now: Date
+        func ticks(every interval: Duration) -> AsyncStream<Date> {
+            AsyncStream { $0.finish() }
+        }
+    }
+}
+
+#Preview("City and night times") {
+    NextPrayerCardPreview.view()
+}
+
+#Preview("Night unavailable; city unnamed") {
+    NextPrayerCardPreview.view(hasNight: false, hasCity: false)
+}
+
+#Preview("Arabic, Arabic-Indic digits, RTL") {
+    NextPrayerCardPreview.view(arabic: true)
+}
+#endif
 

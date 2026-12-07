@@ -151,6 +151,13 @@ final class HomeViewModel {
     /// identifier for a map pick that resolved no name.
     private(set) var placeTimeCaptionName: String?
 
+    /// The divisions of the displayed day's night, when the next dawn could be calculated.
+    /// A missing night leaves the six prayer times intact; an unavailable day has neither.
+    var night: NightTimes? {
+        guard case .ready(let state) = phase else { return nil }
+        return state.schedule.night
+    }
+
     /// How the times are being calculated right now.
     ///
     /// A window onto `CalculationSettings` rather than a copy, and the reason it is exposed at
