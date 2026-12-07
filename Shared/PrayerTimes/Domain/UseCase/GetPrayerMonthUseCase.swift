@@ -18,8 +18,8 @@ import Foundation
 /// components, the trap `PrayerTimeEngine` documents. The Hijri services must be built for the
 /// same zone, or a row's Hijri label and its times would describe different days.
 ///
-/// Navigation stays inside the years the Hijri calendar supports, in both calendars, so that
-/// toggling from any reachable month always lands on another reachable month.
+/// Navigation stays inside the years the Hijri calendar supports, in both calendars, and toggling
+/// from any reachable month always lands on another reachable month.
 nonisolated struct GetPrayerMonthUseCase: Sendable {
     private let repository: any PrayerTimeRepositoring
     private let hijriCalendar: any HijriCalendarServicing
@@ -79,19 +79,13 @@ nonisolated struct GetPrayerMonthUseCase: Sendable {
 
     /// The month after `kind`, or `nil` at the end of the supported range.
     func next(_ kind: PrayerMonthKind) -> PrayerMonthKind? {
-        let moved: PrayerMonthKind = switch kind {
-        case .hijri(let key): .hijri(key.next)
-        case .gregorian(let key): .gregorian(key.next)
-        }
+        let moved = stepped(kind, forward: true)
         return isSupported(moved) ? moved : nil
     }
 
     /// The month before `kind`, or `nil` at the start of the supported range.
     func previous(_ kind: PrayerMonthKind) -> PrayerMonthKind? {
-        let moved: PrayerMonthKind = switch kind {
-        case .hijri(let key): .hijri(key.previous)
-        case .gregorian(let key): .gregorian(key.previous)
-        }
+        let moved = stepped(kind, forward: false)
         return isSupported(moved) ? moved : nil
     }
 
@@ -100,15 +94,24 @@ nonisolated struct GetPrayerMonthUseCase: Sendable {
     /// The anchor is **today** when today is in the month being shown: a reader looking at this
     /// month and switching calendars wants to keep their place, which is today. Otherwise it is
     /// the shown month's **first day**, because a month the reader has browsed to is read from
-    /// its beginning. Either way the result is the month that contains the anchor, so it always
-    /// overlaps the month being left.
+    /// its beginning. The result is the month that contains the anchor, so it overlaps the month
+    /// being left.
+    ///
+    /// **Except at the two ends of the Hijri table, where the result is pulled inward instead.**
+    /// A Gregorian month is supported only if every one of its days is, and Muharram 1318 and
+    /// Dhu al-Hijjah 1500 each share a Gregorian month with days outside the table (April 1900
+    /// and November 2077, give or take the offset). Landing there would hand the screen a month
+    /// `month(_:coordinates:config:)` refuses, so the toggle moves to the nearest supported month
+    /// on the inward side. With an offset that pushes Muharram 1318 off the 1st of its Gregorian
+    /// month, that month can be one that does not overlap the month being left; a loadable month
+    /// next door is still a better answer than an empty screen.
     func toggled(_ kind: PrayerMonthKind, today: Date) -> PrayerMonthKind {
         let days = civilDays(of: kind)
         let isShowingToday = days.contains { calendar.isDate($0, inSameDayAs: today) }
         let anchor = isShowingToday ? today : (days.first ?? today)
 
         let other: PrayerMonthCalendar = kind.calendar == .hijri ? .gregorian : .hijri
-        return self.kind(other, containing: anchor)
+        return nearestSupported(to: self.kind(other, containing: anchor))
     }
 
     // MARK: Rules
@@ -128,6 +131,44 @@ nonisolated struct GetPrayerMonthUseCase: Sendable {
             guard let first = days.first, let last = days.last else { return false }
             return years.contains(hijriCalendar.monthKey(containing: first).year)
                 && years.contains(hijriCalendar.monthKey(containing: last).year)
+        }
+    }
+
+    /// `kind` itself when it is supported, otherwise the first supported month met by walking
+    /// from it toward the supported range.
+    ///
+    /// A Hijri month is at most 30 days and the offset at most two, so one step is always enough
+    /// from a month that overlaps a supported one; the cap only stops a month far outside the
+    /// table from walking a century to get back.
+    private func nearestSupported(to kind: PrayerMonthKind) -> PrayerMonthKind {
+        let forward = isBeforeSupportedRange(kind)
+        var candidate = kind
+        var steps = 0
+        while !isSupported(candidate), steps < 12 {
+            candidate = stepped(candidate, forward: forward)
+            steps += 1
+        }
+        return candidate
+    }
+
+    /// Whether `kind` lies (at least partly) before the first supported Hijri year rather than
+    /// after the last. Only meaningful for an unsupported month.
+    private func isBeforeSupportedRange(_ kind: PrayerMonthKind) -> Bool {
+        let lowerBound = hijriCalendar.supportedYears.lowerBound
+        switch kind {
+        case .hijri(let key):
+            return key.year < lowerBound
+        case .gregorian:
+            guard let first = civilDays(of: kind).first else { return false }
+            return hijriCalendar.monthKey(containing: first).year < lowerBound
+        }
+    }
+
+    /// The month one step forward or back, whether or not it is supported.
+    private func stepped(_ kind: PrayerMonthKind, forward: Bool) -> PrayerMonthKind {
+        switch kind {
+        case .hijri(let key): .hijri(forward ? key.next : key.previous)
+        case .gregorian(let key): .gregorian(forward ? key.next : key.previous)
         }
     }
 

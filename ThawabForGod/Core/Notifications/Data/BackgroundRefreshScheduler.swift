@@ -42,10 +42,17 @@ final class BackgroundRefreshScheduler {
     /// identifiers are — this is the string that must match Xcode's permitted-identifiers list.
     static let taskIdentifier = "com.Sa3dola.ThawabForGod.refreshReminders"
 
-    private let notificationService: any NotificationService
+    private let refresh: () async -> Void
+    private let cancelRefresh: () -> Void
 
-    init(notificationService: any NotificationService) {
-        self.notificationService = notificationService
+    /// - Parameters:
+    ///   - refresh: the composition root's `PrayerTimesRefresher.refresh()`, so a background
+    ///     wake joins the same serialized chain as an apply and a foreground (PLAN §3.3) rather
+    ///     than refilling beside them.
+    ///   - cancelRefresh: stops that chain when the system expires the task.
+    init(refresh: @escaping () async -> Void, cancelRefresh: @escaping () -> Void) {
+        self.refresh = refresh
+        self.cancelRefresh = cancelRefresh
     }
 
     /// The scheduler the launch handler runs. Published by `AppContainer`, read when a task fires.
@@ -104,15 +111,15 @@ final class BackgroundRefreshScheduler {
         )
     }
 
-    /// The instance form, kept because `RootView` and `run(_:)` call it on a scheduler. It
+    /// The instance form, kept because `run(_:)` calls it on a scheduler. It
     /// delegates because the launch handler needs to book a refresh when no instance exists.
     func scheduleNextRefresh() {
         Self.scheduleNextRefresh()
     }
 
     /// Submits the next request. Idempotent — the system replaces any pending request under the
-    /// same identifier — so it can be called after every foreground refill, as `RootView` does
-    /// through the instance form, without worrying about doubling up.
+    /// same identifier — so it can be called after every refill, as `PrayerTimesRefresher` does,
+    /// without worrying about doubling up.
     static func scheduleNextRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: Self.taskIdentifier)
         // A day out. The rolling window has ten days of headroom, so nothing is gained by
@@ -131,10 +138,16 @@ final class BackgroundRefreshScheduler {
         // app mid-refresh, the next window is still on the books rather than lost with it.
         scheduleNextRefresh()
 
-        let workTask = Task { await notificationService.refreshSchedule() }
+        let workTask = Task { await refresh() }
         // `@Sendable` for the reason the launch block is: the system may call this on a thread
-        // of its own, and an unannotated closure here would be inferred main-actor code.
-        task.expirationHandler = { @Sendable in workTask.cancel() }
+        // of its own, and an unannotated closure here would be inferred main-actor code. The
+        // chain itself is the refresher's, so it is cancelled there, on the main actor.
+        // A strong capture: the scheduler lives as long as the container, and a main-actor class
+        // is `Sendable`, where a weak `var` capture is not.
+        task.expirationHandler = { @Sendable [self] in
+            workTask.cancel()
+            Task { @MainActor in self.cancelRefresh() }
+        }
 
         await workTask.value
         task.setTaskCompleted(success: !workTask.isCancelled)

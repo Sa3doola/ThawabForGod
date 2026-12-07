@@ -35,6 +35,14 @@ final class AppContainer {
     let clock: any ClockService
     let notificationService: any NotificationService
 
+    /// The one serialized path from the prayer settings to the reminders, the widgets and the
+    /// background top-up (PLAN §3.3). Every trigger goes through it: an apply, launch, a return to
+    /// the foreground, a language change and the background task.
+    let prayerTimesRefresher: PrayerTimesRefresher
+
+    /// Reads and writes the Prayer Settings sheet's value, over the same App Group store.
+    let prayerSettingsRepository: any PrayerSettingsRepositoring
+
     #if os(iOS)
     /// Refills the reminder window from the background. iOS only — see the type's own
     /// documentation for the manual Xcode capability step it depends on.
@@ -373,8 +381,22 @@ final class AppContainer {
         )
 
         #if os(iOS)
+        let scheduleNextRefresh: () -> Void = { BackgroundRefreshScheduler.scheduleNextRefresh() }
+        #else
+        let scheduleNextRefresh: () -> Void = {}
+        #endif
+        let refresher = PrayerTimesRefresher(
+            notifications: self.notificationService,
+            widgets: widgets,
+            scheduleNextRefresh: scheduleNextRefresh
+        )
+        self.prayerTimesRefresher = refresher
+        self.prayerSettingsRepository = SettingsStorePrayerSettingsRepository(store: settingsStore)
+
+        #if os(iOS)
         self.backgroundRefreshScheduler = BackgroundRefreshScheduler(
-            notificationService: self.notificationService
+            refresh: { await refresher.refresh() },
+            cancelRefresh: { refresher.cancel() }
         )
         #endif
 
@@ -712,6 +734,46 @@ final class AppContainer {
         )
         cachedCalculationSettings = settings
         return settings
+    }
+
+    // MARK: Prayer Settings
+
+    /// A fresh view model for each presentation of the Prayer Settings sheet. Fresh rather than
+    /// cached, because the draft is per presentation: one dismissed sheet's edits must not be
+    /// waiting in the next one.
+    func makePrayerSettingsViewModel() -> PrayerSettingsViewModel {
+        let store = settingsStore
+        let schedule = getPrayerSchedule
+        let fallback = fallbackCoordinates
+        let clock = clock
+
+        return PrayerSettingsViewModel(
+            repository: prayerSettingsRepository,
+            apply: ApplyPrayerSettingsUseCase(
+                repository: prayerSettingsRepository,
+                calculation: calculationSettings(),
+                reminders: reminderPreferences,
+                reloadScreens: { [weak self] in self?.reloadPrayerScreens() },
+                refresher: prayerTimesRefresher
+            ),
+            todaysSchedule: { draft in
+                // The draft's place, not the stored one, so picking a city previews that city.
+                let coordinates: Coordinates = switch draft.location {
+                case .manual(let place): place.coordinates
+                case .automatic: store.prayerPlace?.coordinates ?? fallback
+                }
+                return try? schedule.schedule(for: coordinates, date: clock.now, config: draft.calculation)
+            }
+        )
+    }
+
+    /// Step 3 of an apply: the screens drawn from the prayer settings, re-read. Only the ones that
+    /// exist; nothing is built to be reloaded.
+    private func reloadPrayerScreens() {
+        cachedHomeViewModel?.reload(coordinates: settingsStore.prayerPlace?.coordinates ?? fallbackCoordinates)
+        #if os(macOS)
+        menuBar?.refresh()
+        #endif
     }
 
     // MARK: Settings

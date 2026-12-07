@@ -51,7 +51,7 @@ struct BackgroundRefreshSchedulerTests {
             }
         }
 
-        let scheduler = BackgroundRefreshScheduler(notificationService: MockNotificationService())
+        let scheduler = BackgroundRefreshScheduler(refresh: {}, cancelRefresh: {})
 
         BackgroundRefreshScheduler.makeCurrent(scheduler)
 

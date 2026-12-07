@@ -288,23 +288,72 @@ struct PrayerMonthTests {
                               coordinates: Self.mecca, config: .default) == nil)
     }
 
-    @Test func gregorianNavigationStopsWhereTheHijriCalendarDoes() throws {
+    /// The first and last Hijri months of the table share their Gregorian months with days the
+    /// table does not have (April 1900, November 2077), so neither of those can load. The
+    /// Gregorian months a reader can reach at the edges are the ones toggling lands on: they must
+    /// load, and nothing beyond them may.
+    @Test(arguments: [-2, -1, 0, 1, 2])
+    func boundaryGregorianMonthsLoadAndNothingPastThemDoes(offset: Int) throws {
+        let useCase = useCase(offset: offset)
+        let years = HijriCalendarService().supportedYears
+        let elsewhere = Self.date(2026, 7, 20)
+
+        let opening = useCase.toggled(.hijri(HijriMonthKey(year: years.lowerBound, month: .muharram)), today: elsewhere)
+        let closing = useCase.toggled(.hijri(HijriMonthKey(year: years.upperBound, month: .dhulHijjah)), today: elsewhere)
+
+        let openingMonth = try month(opening, useCase)
+        let closingMonth = try month(closing, useCase)
+        #expect(!openingMonth.days.isEmpty)
+        #expect(!closingMonth.days.isEmpty)
+
+        #expect(useCase.previous(opening) == nil)
+        #expect(useCase.next(closing) == nil)
+    }
+
+    /// The reviewer's two cases, pinned: with no offset, Muharram 1318 begins on 30 April 1900
+    /// and Dhu al-Hijjah 1500 ends on 16 November 2077, and the toggle steps inward past both.
+    @Test func toggleAtTheEdgesStepsInwardToALoadableMonth() throws {
         let useCase = useCase()
         let years = HijriCalendarService().supportedYears
+        let firstHijri = PrayerMonthKind.hijri(HijriMonthKey(year: years.lowerBound, month: .muharram))
+        let lastHijri = PrayerMonthKind.hijri(HijriMonthKey(year: years.upperBound, month: .dhulHijjah))
 
-        // The Gregorian month holding the last supported Hijri day is reachable, but the one
-        // after it would contain days past the end of the Hijri table.
-        let lastHijri = try month(.hijri(HijriMonthKey(year: years.upperBound, month: .dhulHijjah)), useCase)
-        let lastDay = try #require(lastHijri.days.last?.date)
-        let finalGregorian = useCase.kind(.gregorian, containing: lastDay)
+        #expect(try month(firstHijri, useCase).days.first?.date == Self.date(1900, 4, 30))
+        #expect(try month(lastHijri, useCase).days.last?.date == Self.date(2077, 11, 16))
 
-        #expect(useCase.next(finalGregorian) == nil)
+        #expect(!useCase.isSupported(.gregorian(GregorianMonthKey(year: 1900, month: 4))))
+        #expect(!useCase.isSupported(.gregorian(GregorianMonthKey(year: 2077, month: 11))))
 
-        let firstHijri = try month(.hijri(HijriMonthKey(year: years.lowerBound, month: .muharram)), useCase)
-        let firstDay = try #require(firstHijri.days.first?.date)
-        let openingGregorian = useCase.kind(.gregorian, containing: firstDay)
+        let elsewhere = Self.date(2026, 7, 20)
+        #expect(useCase.toggled(firstHijri, today: elsewhere) == .gregorian(GregorianMonthKey(year: 1900, month: 5)))
+        #expect(useCase.toggled(lastHijri, today: Self.date(2077, 11, 16))
+                == .gregorian(GregorianMonthKey(year: 2077, month: 10)))
+    }
 
-        #expect(useCase.previous(openingGregorian) == nil)
+    /// Whichever day of a boundary Hijri month is today, and whatever the offset, toggling lands
+    /// on a month that loads, and toggling back from there does too.
+    @Test(arguments: [-2, -1, 0, 1, 2])
+    func toggleFromEachBoundaryHijriMonthAlwaysLoads(offset: Int) throws {
+        let useCase = useCase(offset: offset)
+        let years = HijriCalendarService().supportedYears
+        let boundaries: [PrayerMonthKind] = [
+            .hijri(HijriMonthKey(year: years.lowerBound, month: .muharram)),
+            .hijri(HijriMonthKey(year: years.upperBound, month: .dhulHijjah)),
+        ]
+
+        for boundary in boundaries {
+            let days = try month(boundary, useCase).days.map(\.date)
+            // Every day as today, plus a today outside the month (the first-day anchor).
+            for today in days + [Self.date(2026, 7, 20)] {
+                let gregorian = useCase.toggled(boundary, today: today)
+                #expect(useCase.month(gregorian, coordinates: Self.mecca, config: .default) != nil,
+                        "\(boundary) on \(today) toggled to \(gregorian), which does not load")
+
+                let back = useCase.toggled(gregorian, today: today)
+                #expect(useCase.month(back, coordinates: Self.mecca, config: .default) != nil,
+                        "\(gregorian) on \(today) toggled back to \(back), which does not load")
+            }
+        }
     }
 }
 

@@ -43,6 +43,12 @@ final class CalculationSettings {
         settingsStore.set(madhab.rawValue, for: .asrMadhab)
     }
 
+    /// Re-reads the store, after something other than this type has written it: the Prayer
+    /// Settings sheet's apply, or its Restore (PLAN §3.3, step 2).
+    func reload() {
+        config = settingsStore.effectiveCalculationConfig()
+    }
+
     /// Back to no choice at all.
     ///
     /// Clears the keys rather than writing today's defaults into them, the same way

@@ -12,15 +12,12 @@ import SwiftUI
 /// sidebar, depending on how wide the window is — is `MainInterfaceView`'s business, and this
 /// view stays about the branch.
 ///
-/// It is also where the reminder window is kept filled, because the composition root is the only
-/// layer entitled to know that a preference change and a notification schedule have anything to
-/// do with each other. Both triggers hang off the `.home` branch on purpose: reminders are
-/// meaningless until onboarding has produced a position and a calculation method, and evaluating
-/// the key earlier would build `CalculationSettings` before onboarding had seeded it.
-///
-/// On iOS, every foreground refill also books the next background top-up through
-/// `BackgroundRefreshScheduler`, so a phone that is never reopened still gets refilled — see
-/// that type's documentation for the one manual Xcode step it depends on.
+/// It is also where launch, the foreground and a language change ask `PrayerTimesRefresher` to
+/// refill the reminders, reload the widgets and (iOS) book the next background top-up, because
+/// the composition root is the only layer entitled to know those go stale together. The triggers
+/// hang off the `.home` branch on purpose: reminders are meaningless until onboarding has
+/// produced a position and a calculation method. A change made in the Prayer Settings sheet asks
+/// the refresher itself, through `ApplyPrayerSettingsUseCase`, so it needs no trigger here.
 ///
 /// It is also where links from outside the app land, for the same reason: a `noor://` URL, a
 /// quick action and a Dock menu item all name a section, and the composition root is the only
@@ -60,14 +57,23 @@ struct RootView: View {
         case .home:
             MainInterfaceView(container: container)
             // Runs once when this branch appears — which covers both launching into Home and
-            // arriving from the last step of onboarding — and again whenever anything the
-            // pending reminders were built from changes.
-            .task(id: reminderKey) { await refillReminders() }
-            // And on every return to the foreground, which is what keeps a ten-day window from
-            // running dry between launches.
+            // arriving from the last step of onboarding — and again when the language changes,
+            // because notification text is resolved when a reminder is scheduled (PLAN §3.3).
+            .task(id: container.localizationManager.language) {
+                await container.prayerTimesRefresher.refresh()
+            }
+            // Temporary, and removed with T13: the old Calculation and Reminders screens still
+            // write through `CalculationSettings` and `ReminderPreferences` directly, outside the
+            // apply pipeline, so their changes are caught here. An apply also changes this key,
+            // which costs at most one coalesced extra run.
+            .onChange(of: legacySettingsKey) { _, _ in
+                Task { await container.prayerTimesRefresher.refresh() }
+            }
+            // And on every return to the foreground, which is what keeps the window from running
+            // dry between launches.
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
-                Task { await refillReminders() }
+                Task { await container.prayerTimesRefresher.refresh() }
                 // A new day means a new ayah of the day for the Quran widgets.
                 Task { await container.quranWidgetPublisher.publish() }
             }
@@ -112,30 +118,8 @@ struct RootView: View {
         }
     }
 
-    /// Refills the pending window, books the next background top-up on iOS, and tells the
-    /// widgets to redraw — the three things that go stale together.
-    private func refillReminders() async {
-        await container.notificationService.refreshSchedule()
-        #if os(iOS)
-        container.backgroundRefreshScheduler.scheduleNextRefresh()
-        #endif
-
-        // The widgets are drawn from the same three things the pending reminders are — the
-        // position, the calculation choices, the clock — so whatever made this run made their
-        // rendered timelines stale too. Reloading here rather than from a trigger of its own is
-        // the point: a second trigger would be a second thing to keep in step, and the failure
-        // when the two drifted would be a Home Screen quietly showing yesterday's answer.
-        container.widgets.reloadAll()
-    }
-
-    /// Everything a pending reminder was built from. When any part of it changes, the window on
-    /// the system is out of date and has to be rebuilt.
-    ///
-    /// Notification text is resolved when a reminder is *scheduled*, so the language matters as
-    /// much as the times do — but it is not in this key, because it cannot change without the
-    /// system relaunching the app. A relaunch runs this task from scratch, which reschedules the
-    /// whole window in the new language on its own.
-    private var reminderKey: ReminderRefreshKey {
+    /// What the two pre-sheet Settings screens can change. Removed with them in T13.
+    private var legacySettingsKey: ReminderRefreshKey {
         ReminderRefreshKey(
             config: container.calculationSettings().config,
             enabledPrayers: container.reminderPreferences.enabledPrayers

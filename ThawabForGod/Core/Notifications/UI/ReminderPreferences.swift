@@ -30,6 +30,12 @@ final class ReminderPreferences {
         self.enabledPrayers = settingsStore.enabledReminderPrayers
     }
 
+    /// Re-reads the store, after the Prayer Settings sheet's apply or Restore wrote it (PLAN
+    /// §3.3, step 2).
+    func reload() {
+        enabledPrayers = settingsStore.enabledReminderPrayers
+    }
+
     func isEnabled(_ prayer: Prayer) -> Bool {
         enabledPrayers.contains(prayer)
     }

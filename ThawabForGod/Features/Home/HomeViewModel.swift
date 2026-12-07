@@ -307,6 +307,21 @@ final class HomeViewModel {
         move(to: live)
     }
 
+    /// Brings Home up to settings that have just been applied (PLAN §3.3, step 3): the resolved
+    /// place, the calculation (read from `CalculationSettings`, already reloaded), and the label.
+    ///
+    /// Synchronous: no fix is taken and nothing is geocoded. `coordinates` is
+    /// `SettingsStore.prayerPlace`, which for an automatic place is the last fix the app recorded,
+    /// so nothing is lost by not asking again. A label that no longer belongs to the place is
+    /// cleared here, and a new one arrives on the screen's next appearance.
+    func reload(coordinates point: Coordinates) {
+        if point != coordinates {
+            coordinates = point
+        }
+        refresh()
+        _ = labelWithoutNetwork(for: prayerLocation())
+    }
+
     /// Moves onto the manual pick if there is one. `true` when the choice is manual, whether or
     /// not that moved anything.
     private func adoptManualPick() -> Bool {
@@ -334,21 +349,9 @@ final class HomeViewModel {
     /// old city's name is wrong.
     private func resolvePlaceName() async {
         let choice = prayerLocation()
-
-        // A manual pick carries its own name, which is the one the reader chose it by. No
-        // request, so it shows offline too.
-        if case .manual(let place) = choice, let name = place.name {
-            placeName = name
-            placeNameSource = .manual(place)
-            return
-        }
+        if labelWithoutNetwork(for: choice) { return }
 
         let point = coordinates
-        guard placeNameSource != .geocoded(point) else { return }
-
-        placeName = nil
-        placeNameSource = nil
-
         guard let placeNames, reachability?.isOnline ?? true else { return }
 
         let name = await placeNames.placeName(for: point)
@@ -359,6 +362,25 @@ final class HomeViewModel {
 
         placeName = name
         placeNameSource = name == nil ? nil : .geocoded(point)
+    }
+
+    /// The part of naming the place that needs no network. `true` when the label is settled: a
+    /// manual pick's own name, or a geocoded name that still names `coordinates`. Otherwise the
+    /// old label is cleared and `false` says a geocode is wanted.
+    private func labelWithoutNetwork(for choice: PrayerLocation) -> Bool {
+        // A manual pick carries its own name, which is the one the reader chose it by. No
+        // request, so it shows offline too.
+        if case .manual(let place) = choice, let name = place.name {
+            placeName = name
+            placeNameSource = .manual(place)
+            return true
+        }
+
+        if placeNameSource == .geocoded(coordinates) { return true }
+
+        placeName = nil
+        placeNameSource = nil
+        return false
     }
 
     /// Lets the reader finish writing its position, then reads the card and the chips.
