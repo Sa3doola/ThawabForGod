@@ -24,7 +24,8 @@ final class FakeNotificationCenter: NotificationCenterClient {
 
     private(set) var pending: [String: UNNotificationRequest] = [:]
     private(set) var authorizationRequestCount = 0
-    private(set) var removeAllCount = 0
+    /// Every identifier a caller asked to remove, in order.
+    private(set) var removedIdentifiers: [String] = []
     private(set) var registeredCategories: Set<UNNotificationCategory> = []
 
     init(status: UNAuthorizationStatus = .authorized, authorizationOutcome: Bool = true) {
@@ -56,9 +57,11 @@ final class FakeNotificationCenter: NotificationCenterClient {
         pending.keys.sorted()
     }
 
-    func removeAllPendingRequests() {
-        removeAllCount += 1
-        pending.removeAll()
+    func removePendingRequests(withIdentifiers identifiers: [String]) {
+        removedIdentifiers += identifiers
+        for identifier in identifiers {
+            pending.removeValue(forKey: identifier)
+        }
     }
 }
 
@@ -76,6 +79,10 @@ struct StubReminderContent: ReminderContentProviding {
                 body: "body"
             )
         )
+    }
+
+    func windowEndContent() -> ReminderNoticeContent {
+        ReminderNoticeContent(title: "paused", body: "open the app")
     }
 }
 
@@ -161,7 +168,7 @@ final class MockNotificationService: NotificationService {
         refreshCount += 1
     }
 
-    func cancelAll() {
+    func cancelAll() async {
         cancelCount += 1
     }
 }

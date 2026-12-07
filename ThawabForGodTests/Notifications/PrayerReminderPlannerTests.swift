@@ -39,10 +39,11 @@ struct PrayerReminderPlannerTests {
 
     // MARK: Windowing
 
-    @Test func aFullWindowIsTenDaysOfFivePrayers() {
+    @Test func aFullWindowIsSevenDaysOfFivePrayers() {
         let reminders = plan(planner(), at: firstDay)
 
-        #expect(reminders.count == 50)
+        #expect(PrayerReminderPlanner.windowDays == 7)
+        #expect(reminders.count == 35)
         #expect(Set(reminders.map(\.prayer)) == Set(Prayer.remindable))
     }
 
@@ -52,15 +53,17 @@ struct PrayerReminderPlannerTests {
         let reminders = plan(planner(), at: firstDay, enabled: Set(Prayer.allCases))
 
         #expect(reminders.allSatisfy { $0.prayer != .sunrise })
-        #expect(reminders.count == 50)
+        #expect(reminders.count == 35)
     }
 
     /// The constraint the whole design exists for: iOS keeps 64 pending notifications and drops
-    /// the rest silently. A window that asks for more must be clamped, not trusted.
+    /// the rest silently. A window that asks for more must be clamped, not trusted — one short of
+    /// the limit, so the window-ending notice still fits.
     @Test func theSystemLimitIsNeverExceeded() {
         let reminders = plan(planner(days: 40, windowDays: 40), at: firstDay)
 
-        #expect(reminders.count == PrayerReminderPlanner.systemPendingLimit)
+        #expect(reminders.count == PrayerReminderPlanner.reminderLimit)
+        #expect(reminders.count + 1 == PrayerReminderPlanner.systemPendingLimit)
     }
 
     /// And what survives the clamp is the *soonest* — the far end of an over-long window is what
@@ -89,8 +92,8 @@ struct PrayerReminderPlannerTests {
 
         let today = reminders.filter { $0.id.contains("2026-06-15") }
         #expect(today.map(\.prayer) == [.asr, .maghrib, .isha])
-        // Three today, then nine untouched days behind it.
-        #expect(reminders.count == 3 + (9 * 5))
+        // Three today, then six untouched days behind it.
+        #expect(reminders.count == 3 + (6 * 5))
     }
 
     /// The boundary itself: a prayer whose moment is exactly now has arrived, and announcing it
@@ -106,7 +109,7 @@ struct PrayerReminderPlannerTests {
         let reminders = plan(planner(), at: PrayerTimeFixtures.instant(firstDay, hour: 23))
 
         #expect(!reminders.contains { $0.id.contains("2026-06-15") })
-        #expect(reminders.count == 9 * 5)
+        #expect(reminders.count == 6 * 5)
     }
 
     // MARK: Toggles
@@ -115,7 +118,7 @@ struct PrayerReminderPlannerTests {
         let reminders = plan(planner(), at: firstDay, enabled: [.fajr, .maghrib])
 
         #expect(Set(reminders.map(\.prayer)) == [.fajr, .maghrib])
-        #expect(reminders.count == 20)
+        #expect(reminders.count == 2 * 7)
     }
 
     @Test func disablingEveryPrayerSchedulesNothing() {

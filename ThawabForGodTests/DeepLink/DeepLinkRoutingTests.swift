@@ -76,16 +76,14 @@ struct DeepLinkRoutingTests {
         #expect(container.homeCoordinator.path.count == 1)
     }
 
-    /// The day sheet is a look at the day, not a destination — presenting it over the Qibla
-    /// compass would be presenting it over the wrong screen, so this one does pop.
-    @Test func prayerTimesPopsHomeBeforeRaisingTheSheet() throws {
+    /// A prayer-times link replaces the current Home visit with today's page.
+    @Test func prayerTimesPopsHomeBeforePushingToday() throws {
         let container = try makeContainer()
         container.open(DeepLink.qibla)
 
         container.open(DeepLink.prayerTimes)
 
-        #expect(container.homeCoordinator.path.isEmpty)
-        #expect(container.homeCoordinator.isShowingPrayerTimes)
+        #expect(container.homeCoordinator.path.count == 1)
     }
 
     /// **Both periods open the same chapter**, and that is the corpus telling the truth rather

@@ -40,4 +40,11 @@ struct LocalizedReminderContent: ReminderContentProviding {
             )
         )
     }
+
+    func windowEndContent() -> ReminderNoticeContent {
+        ReminderNoticeContent(
+            title: l10n.string(.reminderWindowEndTitle),
+            body: l10n.string(.reminderWindowEndBody)
+        )
+    }
 }

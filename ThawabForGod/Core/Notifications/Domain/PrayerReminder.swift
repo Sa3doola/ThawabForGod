@@ -46,6 +46,19 @@ nonisolated enum ReminderIdentifier {
     /// Namespaced, so anything else this app ever schedules can be told apart from a reminder.
     static let prefix = "prayer-reminder"
 
+    /// The window-ending notice's identifier. Under the same namespace, so clearing the reminders
+    /// clears it too, and fixed, so each refill *replaces* the last one rather than adding a second.
+    /// `parse` does not read it as a reminder: it names no day and no prayer.
+    static let windowEnd = "\(prefix).window-end"
+
+    /// Whether `identifier` is one this slice owns: a reminder or the window-ending notice.
+    ///
+    /// The whole of the rule for what a refresh may remove (PLAN §3.4). Anything else pending,
+    /// whatever schedules it, is not the reminders' to touch.
+    static func isOwned(_ identifier: String) -> Bool {
+        identifier.hasPrefix("\(prefix).")
+    }
+
     /// - Parameter day: the civil day the prayer belongs to — the schedule's own day, not the
     ///   components of the firing instant. At high latitudes Isha can land after midnight, and
     ///   keying on the instant would file it under the following day.

@@ -27,12 +27,10 @@ extension AppContainer {
             router.selectedTab = .home
 
         case .prayerTimes:
-            // This one *does* pop, and for the opposite reason: the sheet is a look at the day,
-            // and putting it up over whatever happened to be pushed would present it over the
-            // Qibla compass.
+            // A prayer-times link lands on today's page even when another Home visit is open.
             router.selectedTab = .home
             homeCoordinator.popToRoot()
-            homeCoordinator.isShowingPrayerTimes = true
+            homeCoordinator.show(.todayPrayerTimes)
 
         case .qibla:
             open(AppRoute.qibla)

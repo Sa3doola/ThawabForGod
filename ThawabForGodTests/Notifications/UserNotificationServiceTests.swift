@@ -122,12 +122,15 @@ struct UserNotificationServiceTests {
 
     // MARK: Refreshing
 
+    /// A week of five prayers, and the window-ending notice after them: 35 + 1 (PLAN §3.4).
     @Test func refreshingFillsTheWindow() async {
         let context = makeContext()
 
         await context.service.refreshSchedule()
 
-        #expect(context.center.pending.count == 50)
+        #expect(reminderIdentifiers(context.center).count == 35)
+        #expect(context.center.pending[ReminderIdentifier.windowEnd] != nil)
+        #expect(context.center.pending.count == 36)
     }
 
     /// The property the whole design rests on. Two refreshes must leave the same pending set —
@@ -142,17 +145,22 @@ struct UserNotificationServiceTests {
         let second = await context.center.pendingRequestIdentifiers()
 
         #expect(first == second)
-        #expect(second.count == 50)
+        #expect(second.count == 36)
         #expect(second.count <= PrayerReminderPlanner.systemPendingLimit)
     }
 
-    /// Clear then refill, in that order, so a stale window is never left alongside a fresh one.
+    /// Clear then refill, in that order, so a stale window is never left alongside a fresh one:
+    /// the second refresh removes exactly what the first scheduled.
     @Test func refreshingClearsBeforeItRefills() async {
         let context = makeContext()
 
         await context.service.refreshSchedule()
+        let first = await context.center.pendingRequestIdentifiers()
+        #expect(context.center.removedIdentifiers.isEmpty)
 
-        #expect(context.center.removeAllCount == 1)
+        await context.service.refreshSchedule()
+
+        #expect(context.center.removedIdentifiers.sorted() == first)
     }
 
     /// The inputs are read on every refresh rather than captured once — the user can move, and
@@ -169,7 +177,7 @@ struct UserNotificationServiceTests {
         await context.service.refreshSchedule()
 
         #expect(context.inputs.readCount == 2)
-        #expect(context.center.pending.count == 10)
+        #expect(reminderIdentifiers(context.center).count == 7)
     }
 
     @Test func disablingEveryPrayerEmptiesThePendingSet() async {
@@ -191,7 +199,6 @@ struct UserNotificationServiceTests {
         await context.service.refreshSchedule()
 
         #expect(context.center.pending.isEmpty)
-        #expect(context.center.removeAllCount == 1)
     }
 
     /// The judgement call this slice makes: no position, no reminders. Home can fall back to
@@ -209,7 +216,7 @@ struct UserNotificationServiceTests {
         let context = makeContext()
         await context.service.refreshSchedule()
 
-        context.service.cancelAll()
+        await context.service.cancelAll()
 
         #expect(context.center.pending.isEmpty)
     }
@@ -303,7 +310,8 @@ struct UserNotificationServiceTests {
 
         await context.service.refreshSchedule()
 
-        #expect(context.artwork.requestedPrayers.count == context.center.pending.count)
+        // The notice has no prayer and no picture.
+        #expect(context.artwork.requestedPrayers.count == reminderIdentifiers(context.center).count)
     }
 
     /// The trade this branch exists to make: losing the reminder to save the picture is the wrong
@@ -316,7 +324,7 @@ struct UserNotificationServiceTests {
         let maghrib = try #require(context.center.pending["prayer-reminder.2026-06-15.maghrib"])
 
         #expect(maghrib.content.attachments.isEmpty)
-        #expect(context.center.pending.count == 50)
+        #expect(reminderIdentifiers(context.center).count == 35)
     }
 
     /// A URL naming nothing is the same trade one step further on: `UNNotificationAttachment`
@@ -332,7 +340,147 @@ struct UserNotificationServiceTests {
         let maghrib = try #require(context.center.pending["prayer-reminder.2026-06-15.maghrib"])
 
         #expect(maghrib.content.attachments.isEmpty)
-        #expect(context.center.pending.count == 50)
+        #expect(reminderIdentifiers(context.center).count == 35)
+    }
+
+    // MARK: The window and the notice (PLAN §3.4, T5)
+
+    /// Somewhere mid-week rather than at midnight: still no more than 35 reminders, and still one
+    /// notice, never two.
+    @Test func theWindowIsAtMostThirtyFivePlusOneNotice() async {
+        let context = makeContext(at: PrayerTimeFixtures.instant(firstDay, hour: 13))
+
+        await context.service.refreshSchedule()
+        await context.service.refreshSchedule()
+
+        #expect(reminderIdentifiers(context.center).count <= 35)
+        #expect(context.center.pending.keys.filter { $0 == ReminderIdentifier.windowEnd }.count == 1)
+        #expect(context.center.pending.count == reminderIdentifiers(context.center).count + 1)
+    }
+
+    /// Enabled-only replacement: a prayer switched off loses the reminders already pending for it,
+    /// and the prayers left on keep theirs.
+    @Test func switchingAPrayerOffRemovesItsPendingReminders() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+        #expect(context.center.pending["prayer-reminder.2026-06-16.asr"] != nil)
+
+        context.inputs.inputs = ReminderInputs(coordinates: .makkah, config: .default, enabledPrayers: [.fajr, .maghrib])
+        await context.service.refreshSchedule()
+
+        let prayers = Set(reminderIdentifiers(context.center).compactMap { ReminderIdentifier.parse($0)?.prayer })
+        #expect(prayers == [.fajr, .maghrib])
+        #expect(reminderIdentifiers(context.center).count == 14)
+        #expect(context.center.pending["prayer-reminder.2026-06-16.asr"] == nil)
+        #expect(context.center.pending[ReminderIdentifier.windowEnd] != nil)
+    }
+
+    /// Clearing is scoped to the `prayer-reminder.` namespace. Something else the app has pending
+    /// survives a refresh, a refresh that schedules nothing, a revoked permission and `cancelAll()`.
+    @Test func unrelatedPendingRequestsSurvive() async throws {
+        let context = makeContext()
+        let unrelated = UNNotificationRequest(
+            identifier: "quran.daily-ayah",
+            content: UNMutableNotificationContent(),
+            trigger: nil
+        )
+        try await context.center.add(unrelated)
+
+        await context.service.refreshSchedule()
+        await context.service.refreshSchedule()
+        #expect(context.center.pending[unrelated.identifier] != nil)
+
+        context.inputs.inputs = ReminderInputs(coordinates: nil, config: .default, enabledPrayers: [.fajr])
+        await context.service.refreshSchedule()
+        #expect(context.center.pending[unrelated.identifier] != nil)
+        #expect(context.center.pending.count == 1)
+
+        context.center.status = .denied
+        await context.service.refreshSchedule()
+        await context.service.cancelAll()
+
+        #expect(context.center.pending.keys.sorted() == [unrelated.identifier])
+        #expect(!context.center.removedIdentifiers.contains(unrelated.identifier))
+    }
+
+    /// The notice fires half an hour after the last reminder, in the system's own layout: no
+    /// category, no picture, its own words.
+    @Test func theNoticeLandsThirtyMinutesAfterTheLastReminder() async throws {
+        let context = makeContext()
+
+        await context.service.refreshSchedule()
+
+        let reminderDates = reminderIdentifiers(context.center)
+            .compactMap { context.center.pending[$0]?.trigger.flatMap(firingDate(of:)) }
+        let lastReminder = try #require(reminderDates.max())
+        let notice = try #require(context.center.pending[ReminderIdentifier.windowEnd])
+        let noticeDate = try #require(notice.trigger.flatMap(firingDate(of:)))
+
+        #expect(noticeDate == lastReminder.addingTimeInterval(30 * 60))
+        // The seventh day's Isha, 19:30, and half an hour after it.
+        #expect(noticeDate == PrayerTimeFixtures.instant(
+            PrayerTimeFixtures.calendar.date(byAdding: .day, value: 6, to: firstDay)!, hour: 20
+        ))
+        #expect(notice.content.title == "paused")
+        #expect(notice.content.body == "open the app")
+        #expect(notice.content.categoryIdentifier.isEmpty)
+        #expect(notice.content.attachments.isEmpty)
+    }
+
+    /// The no-background case: one refresh on day 0 and never another. Whatever iOS does or does
+    /// not do in the background, the last thing the reader is told is that reminders paused.
+    @Test func withoutARefillTheNoticeIsTheFinalRequest() async throws {
+        let context = makeContext()
+
+        await context.service.refreshSchedule()
+
+        let byFiringDate = try context.center.pending.values
+            .map { (id: $0.identifier, date: try #require($0.trigger.flatMap(firingDate(of:)))) }
+            .sorted { $0.date < $1.date }
+
+        #expect(byFiringDate.last?.id == ReminderIdentifier.windowEnd)
+        #expect(byFiringDate.dropLast().allSatisfy { ReminderIdentifier.parse($0.id) != nil })
+    }
+
+    /// A refill a day later replaces the notice with one a day further out, so a reader who opens
+    /// the app, or gets a background run, never sees it.
+    @Test func aRefillPushesTheNoticeForward() async throws {
+        let clock = TestClock(firstDay)
+        let center = FakeNotificationCenter(status: .authorized)
+        let dates = (0..<14).compactMap { PrayerTimeFixtures.calendar.date(byAdding: .day, value: $0, to: firstDay) }
+        let service = UserNotificationService(
+            center: center,
+            planner: PrayerReminderPlanner(repository: PrayerTimeFixtures.repository(days: dates), timeZone: .gmt),
+            content: StubReminderContent(),
+            inputs: StubReminderInputs(),
+            artwork: StubReminderArtwork(),
+            timeZone: .gmt,
+            now: { clock.now }
+        )
+
+        await service.refreshSchedule()
+        let before = try #require(center.pending[ReminderIdentifier.windowEnd]?.trigger.flatMap(firingDate(of:)))
+
+        clock.advance(by: 24 * 60 * 60)
+        await service.refreshSchedule()
+        let after = try #require(center.pending[ReminderIdentifier.windowEnd]?.trigger.flatMap(firingDate(of:)))
+
+        #expect(after == before.addingTimeInterval(24 * 60 * 60))
+        #expect(center.pending.keys.filter { $0 == ReminderIdentifier.windowEnd }.count == 1)
+    }
+
+    /// Nothing planned, nothing to pause: no notice when every prayer is switched off.
+    @Test func noRemindersMeansNoNotice() async {
+        let context = makeContext(enabledPrayers: [])
+
+        await context.service.refreshSchedule()
+
+        #expect(context.center.pending[ReminderIdentifier.windowEnd] == nil)
+    }
+
+    /// The pending prayer reminders, without the window-ending notice.
+    private func reminderIdentifiers(_ center: FakeNotificationCenter) -> [String] {
+        center.pending.keys.filter { ReminderIdentifier.parse($0) != nil }.sorted()
     }
 
     /// The instant a calendar trigger will fire at, read back out through the same calendar the

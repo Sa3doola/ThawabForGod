@@ -109,14 +109,14 @@ final class UserNotificationService: NotificationService {
         guard await authorizationStatus() == .authorized else {
             // Permission can be taken away in the Settings app between launches. Clearing here
             // means the pending window does not sit there waiting for it to come back.
-            cancelAll()
+            await cancelAll()
             return
         }
 
         let inputs = await inputs.currentInputs()
 
         guard let coordinates = inputs.coordinates else {
-            cancelAll()
+            await cancelAll()
             return
         }
 
@@ -140,19 +140,32 @@ final class UserNotificationService: NotificationService {
             )
         }
 
-        cancelAll()
+        // Everything this slice owns goes, so a prayer switched off since the last refresh loses
+        // its pending reminders rather than keeping them until they fire.
+        await cancelAll()
 
         // Sequentially, and deliberately: these are handoffs to the system rather than work
-        // this thread does, fifty of them cost nothing worth parallelising, and doing them in
-        // order keeps the failure of one from being interleaved with the rest.
+        // this thread does, thirty-five of them cost nothing worth parallelising, and doing them
+        // in order keeps the failure of one from being interleaved with the rest.
         for reminder in reminders {
-            // A single rejected request is not worth abandoning the other forty-nine for.
+            // A single rejected request is not worth abandoning the other thirty-four for.
             try? await center.add(request(for: reminder))
+        }
+
+        // Last, and after the last reminder: the notice for a reader whose window is never
+        // refilled. See `PrayerReminderPlanner.windowEnd(after:)`.
+        if let windowEnd = PrayerReminderPlanner.windowEnd(after: reminders) {
+            try? await center.add(windowEndRequest(at: windowEnd))
         }
     }
 
-    func cancelAll() {
-        center.removeAllPendingRequests()
+    /// Removes the pending reminders and the window-ending notice, by identifier, and leaves
+    /// anything else the app has pending where it is (PLAN §3.4).
+    func cancelAll() async {
+        let owned = await center.pendingRequestIdentifiers().filter(ReminderIdentifier.isOwned)
+        guard !owned.isEmpty else { return }
+
+        center.removePendingRequests(withIdentifiers: owned)
     }
 
     // MARK: Translation
@@ -196,24 +209,45 @@ final class UserNotificationService: NotificationService {
             } else {
                 // The provider hands back a fresh file each time, because a successful attachment
                 // *moves* it into the system's store — so an unsuccessful one leaves it behind,
-                // and fifty of those per refresh is a directory nobody owns.
+                // and thirty-five of those per refresh is a directory nobody owns.
                 try? FileManager.default.removeItem(at: url)
             }
         }
 
-        // Calendar components rather than a time interval, so a reminder scheduled for next
-        // Tuesday still lands at Maghrib if the clock changes for daylight saving in between.
-        // Non-repeating: every occurrence is its own request, because the times move daily.
-        let components = calendar.dateComponents(
-            [.year, .month, .day, .hour, .minute, .second],
-            from: reminder.date
-        )
-
         return UNNotificationRequest(
             identifier: reminder.id,
             content: notification,
-            trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            trigger: trigger(at: reminder.date)
         )
+    }
+
+    /// The window-ending notice: the system's own layout, no category and no picture, because
+    /// there is no prayer to draw.
+    private func windowEndRequest(at date: Date) -> UNNotificationRequest {
+        let text = content.windowEndContent()
+
+        let notification = UNMutableNotificationContent()
+        notification.title = text.title
+        notification.body = text.body
+        notification.sound = .default
+        notification.interruptionLevel = .active
+
+        return UNNotificationRequest(
+            identifier: ReminderIdentifier.windowEnd,
+            content: notification,
+            trigger: trigger(at: date)
+        )
+    }
+
+    /// Calendar components rather than a time interval, so a reminder scheduled for next
+    /// Tuesday still lands at Maghrib if the clock changes for daylight saving in between.
+    /// Non-repeating: every occurrence is its own request, because the times move daily.
+    private func trigger(at date: Date) -> UNCalendarNotificationTrigger {
+        let components = calendar.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second],
+            from: date
+        )
+        return UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
     }
 }
 

@@ -28,7 +28,7 @@ struct NextPrayerCard: View {
     let viewModel: HomeViewModel
     let state: NextPrayerState
 
-    /// Opens the day sheet.
+    /// Pushes today's prayer times.
     let open: () -> Void
 
     @Environment(LocalizationManager.self) private var l10n

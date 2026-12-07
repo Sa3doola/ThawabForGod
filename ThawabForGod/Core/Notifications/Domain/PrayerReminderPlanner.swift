@@ -19,14 +19,38 @@ nonisolated struct PrayerReminderPlanner: Sendable {
 
     /// How many days ahead to fill.
     ///
-    /// Ten days × five obligatory prayers = fifty requests, which leaves fourteen of the
-    /// system's sixty-four spare. The headroom is deliberate: it absorbs a future feature that
-    /// wants a few notifications of its own without anyone having to rediscover the cap.
-    static let windowDays = 10
+    /// Seven days × five obligatory prayers = thirty-five requests, plus the window-ending notice:
+    /// thirty-six of the system's sixty-four (PLAN D2). A week rather than as many days as fit,
+    /// because the window is refilled every time the app opens and by a daily background task, so
+    /// a longer one buys little; and the headroom absorbs a future feature that wants a few
+    /// notifications of its own without anyone having to rediscover the cap.
+    static let windowDays = 7
 
     /// The system's hard limit. Not a target — a ceiling the plan is clamped to, so a bad
     /// window length can only ever schedule fewer reminders, never lose them at random.
     static let systemPendingLimit = 64
+
+    /// The most reminders a plan may hold: the system's limit, less the slot the window-ending
+    /// notice needs.
+    static let reminderLimit = systemPendingLimit - 1
+
+    /// How long after the last planned reminder the window-ending notice fires.
+    ///
+    /// Long enough that it never competes with that reminder on the lock screen, short enough
+    /// that a reader whose reminders are about to stop hears about it the same evening.
+    static let windowEndDelay: TimeInterval = 30 * 60
+
+    /// When the window-ending notice ("Prayer reminders paused") should fire for `reminders`, or
+    /// `nil` when nothing is planned and so nothing can stop (PLAN §3.4).
+    ///
+    /// **This is the answer to a platform limit, not a feature.** iOS may never run the background
+    /// refill (Background App Refresh off, Low Power Mode, a force-quit app), so a window that is
+    /// never refilled simply runs out and the reader is left wondering why the reminders stopped.
+    /// The notice is the last request in every plan; each refill replaces it with one further out,
+    /// so a reader who opens the app, or gets a background run, never sees it.
+    static func windowEnd(after reminders: [PrayerReminder]) -> Date? {
+        reminders.map(\.date).max().map { $0.addingTimeInterval(windowEndDelay) }
+    }
 
     private let repository: any PrayerTimeRepositoring
     private let windowDays: Int
@@ -117,7 +141,7 @@ nonisolated struct PrayerReminderPlanner: Sendable {
 
         // Sorted before clamping, so if the ceiling is ever reached it is the furthest-out
         // reminders that are dropped — the ones a later refresh will schedule anyway.
-        return Array(reminders.sorted { $0.date < $1.date }.prefix(Self.systemPendingLimit))
+        return Array(reminders.sorted { $0.date < $1.date }.prefix(Self.reminderLimit))
     }
 
     private func daySchedule(

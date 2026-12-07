@@ -464,7 +464,7 @@ private final class StepNotificationService: NotificationService {
 
     func authorizationStatus() async -> NotificationAuthorization { .authorized }
     func requestAuthorization() async -> NotificationAuthorization { .authorized }
-    func cancelAll() {}
+    func cancelAll() async {}
 
     func refreshSchedule() async {
         log.append("reminders")

@@ -28,12 +28,8 @@ struct HomeView: View {
     /// shape of the whole app — see `AppRoute`.
     let open: (AppRoute) -> Void
 
-    /// Opens the day sheet — the full day, for any day.
+    /// Opens today's prayer times on Home's navigation stack.
     let showPrayerTimes: () -> Void
-
-    /// Whether that sheet is up. A binding rather than a callback, because a sheet is dismissed
-    /// by the system as well as by the app and both have to reach the same value.
-    @Binding var isShowingPrayerTimes: Bool
 
     /// Opens the screen where this stack is arranged.
     ///
@@ -349,7 +345,6 @@ private struct StatusNotice: View {
             ),
             open: { _ in },
             showPrayerTimes: {},
-            isShowingPrayerTimes: .constant(false),
             customize: {},
             calendar: {
                 let months = HijriCalendarService()

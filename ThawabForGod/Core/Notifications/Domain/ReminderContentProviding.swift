@@ -36,6 +36,16 @@ nonisolated struct ReminderContent: Equatable, Sendable {
     }
 }
 
+/// The window-ending notice's words: a title and one sentence.
+///
+/// Its own type rather than a `ReminderContent`, because it is not a reminder: there is no prayer
+/// and no time to put in the subtitle, and no card to draw, so it carries no presentation and is
+/// filed under no category. The system's own layout is the right one for it.
+nonisolated struct ReminderNoticeContent: Equatable, Sendable {
+    let title: String
+    let body: String
+}
+
 /// Resolves a reminder into the text it carries.
 ///
 /// A seam rather than a call to `LocalizationManager` inside the scheduler, for a reason worth
@@ -53,4 +63,8 @@ nonisolated struct ReminderContent: Equatable, Sendable {
 @MainActor
 protocol ReminderContentProviding {
     func content(for reminder: PrayerReminder) -> ReminderContent
+
+    /// "Prayer reminders paused. Open Noor to keep them coming." Baked at scheduling time, like
+    /// every banner, so it is in the language of the refresh that scheduled it.
+    func windowEndContent() -> ReminderNoticeContent
 }

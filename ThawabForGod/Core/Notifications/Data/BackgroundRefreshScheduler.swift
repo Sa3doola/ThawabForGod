@@ -10,32 +10,26 @@ import Foundation
 /// Registers and submits the background task that refills the reminder window while the app
 /// is not open.
 ///
-/// `RootView`'s two triggers — `.task(id:)` and `.onChange(of: scenePhase)` returning to
-/// `.active` — only run while the app is open. Ten days of headroom absorbs any ordinary gap
-/// between launches, but a phone left untouched for longer runs the window dry, which is the
-/// gap the TODO at the foot of `UserNotificationService` used to describe. This is the fix:
-/// every successful foreground refill also books a `BGAppRefreshTaskRequest`, so the system
-/// wakes the app to refill again even if it is never opened.
+/// The foreground triggers only run while the app is open. A week of reminders absorbs an
+/// ordinary gap between launches, but a phone left untouched for longer runs the window dry; so
+/// every refresh also books a `BGAppRefreshTaskRequest`, and the system wakes the app to refill
+/// again even if it is never opened. **The system may never do so** (Background App Refresh off,
+/// Low Power Mode, a force-quit app), which is why every plan ends in the window-ending notice:
+/// see `PrayerReminderPlanner.windowEnd(after:)`.
 ///
 /// iOS only. Background App Refresh is not a concept `macOS` shares this way, and there is
 /// nothing for a Mac build to register.
 ///
-/// **Needs a one-time Xcode step this type cannot perform on its own.** This project's
-/// Info.plist is generated from build settings (`GENERATE_INFOPLIST_FILE = YES`, see
-/// `ThawabForGod.xcodeproj`), and `CLAUDE.md` asks that `project.pbxproj` never be hand-edited.
-/// Declaring `Self.taskIdentifier` under `BGTaskSchedulerPermittedIdentifiers` therefore has to
-/// go through Xcode's UI:
-///   1. Select the `ThawabForGod` target → **Signing & Capabilities** → **+ Capability** →
-///      **Background Modes** → check **Background fetch**.
-///   2. Still on that tab, add a **Permitted background task scheduler identifiers** entry (or,
-///      if Xcode only offers the raw key, add `BGTaskSchedulerPermittedIdentifiers` as an array
-///      containing `"\(Self.taskIdentifier)"` under **Info** → **Custom iOS Target Properties**).
-/// `BGTaskScheduler.register(forTaskWithIdentifier:...)` returns `false` if the identifier is not
-/// declared there, and `registerLaunchHandler()` asserts on that in DEBUG, so do this before
-/// running a build that reaches `AppDelegate.application(_:didFinishLaunchingWithOptions:)`,
-/// which is where the handler is registered. In Release the `false` is silent. The fatal case
-/// is different: registering after launch has finished, or registering the same identifier
-/// twice, is an error the system treats as fatal.
+/// **Two keys in `ThawabForGod/Info.plist` make it run, and both are required.** The project
+/// generates its Info.plist (`GENERATE_INFOPLIST_FILE = YES`) and merges that source file into it.
+/// `BGTaskSchedulerPermittedIdentifiers` must list `Self.taskIdentifier`, or `register` returns
+/// `false` (asserted in DEBUG). `UIBackgroundModes` must contain `fetch`, or the request is
+/// accepted and the task simply never runs, which is how this scheduler went unexercised before
+/// PLAN T5. `BackgroundModesTests` reads the *built* plist for both.
+///
+/// To exercise it on a device: run from Xcode, background the app, pause in the debugger and run
+/// `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.Sa3dola.ThawabForGod.refreshReminders"]`,
+/// then resume. The simulator does not run background tasks.
 @MainActor
 final class BackgroundRefreshScheduler {
     /// Namespaced under the bundle identifier, the way `PrayerReminder`'s own stable
@@ -122,9 +116,9 @@ final class BackgroundRefreshScheduler {
     /// without worrying about doubling up.
     static func scheduleNextRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: Self.taskIdentifier)
-        // A day out. The rolling window has ten days of headroom, so nothing is gained by
-        // asking more often — and the system only ever honours this as a lower bound anyway,
-        // waking the app when it judges the moment worth the battery.
+        // A day out. The rolling window has a week of headroom, so nothing is gained by asking
+        // more often — and the system only ever honours this as a lower bound anyway, waking the
+        // app when it judges the moment worth the battery.
         request.earliestBeginDate = Date(timeIntervalSinceNow: 24 * 60 * 60)
 
         // Can fail — too many pending requests, or the system declining for its own reasons —

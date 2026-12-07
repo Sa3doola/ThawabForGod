@@ -45,6 +45,9 @@ protocol NotificationService: AnyObject {
     /// something to interrupt them about.
     func refreshSchedule() async
 
-    /// Drops every pending reminder. What a refusal, or a revoked permission, leaves behind.
-    func cancelAll()
+    /// Drops every pending reminder and the window-ending notice, and nothing else the app has
+    /// pending. What a refusal, or a revoked permission, leaves behind.
+    ///
+    /// `async` because "only ours" has to be read from the notification centre first.
+    func cancelAll() async
 }

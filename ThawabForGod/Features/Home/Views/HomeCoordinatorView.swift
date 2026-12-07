@@ -35,8 +35,7 @@ struct HomeCoordinatorView: View {
     /// The arranging screen, which is Home's own rather than another tab's.
     let customizationViewModel: HomeCustomizationViewModel
 
-    /// The day sheet, which Home puts up over itself.
-    let prayerTimesViewModel: PrayerTimesSheetViewModel
+    let todayPrayerTimesViewModel: TodayPrayerTimesViewModel
 
     let calendarViewModel: HijriCalendarViewModel
     let moonDetailViewModel: MoonDetailViewModel
@@ -48,19 +47,12 @@ struct HomeCoordinatorView: View {
             HomeView(
                 viewModel: viewModel,
                 open: open,
-                showPrayerTimes: { coordinator.isShowingPrayerTimes = true },
-                isShowingPrayerTimes: $coordinator.isShowingPrayerTimes,
+                showPrayerTimes: { coordinator.show(.todayPrayerTimes) },
                 customize: { coordinator.show(.customize) },
                 calendar: calendarViewModel
             )
 //                .toolbar { toolbar }
                 .navigationDestination(for: HomeCoordinator.Destination.self, destination: destination)
-                // How the panel is sized is `PrayerTimesSheet`'s own business — it is the only
-                // view that knows how tall its content wants to be, and the answer differs by
-                // platform. See the detents and the macOS frame down there.
-                .sheet(isPresented: $coordinator.isShowingPrayerTimes) {
-                    PrayerTimesSheet(viewModel: prayerTimesViewModel)
-                }
         }
     }
 
@@ -94,6 +86,9 @@ struct HomeCoordinatorView: View {
 
         case .occasionsYear:
             OccasionsYearView(viewModel: calendarViewModel)
+
+        case .todayPrayerTimes:
+            TodayPrayerTimesView(viewModel: todayPrayerTimesViewModel)
         }
     }
 

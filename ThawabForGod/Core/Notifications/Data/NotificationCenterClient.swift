@@ -34,10 +34,15 @@ protocol NotificationCenterClient {
     /// a registration that bypassed it would be a piece of behaviour no test could assert.
     func setCategories(_ categories: Set<UNNotificationCategory>)
 
-    /// The identifiers of everything still waiting to fire.
+    /// The identifiers of everything still waiting to fire — this app's, whatever scheduled them.
     func pendingRequestIdentifiers() async -> [String]
 
-    func removeAllPendingRequests()
+    /// Removes the named pending requests and nothing else.
+    ///
+    /// There is deliberately no remove-all here. The reminders share the app's pending set with
+    /// whatever else the app ever schedules, and wiping all of it to rebuild one slice would erase
+    /// the rest (PLAN §3.4). Callers name what they own.
+    func removePendingRequests(withIdentifiers identifiers: [String])
 }
 
 /// The real notification centre.
@@ -73,9 +78,9 @@ struct UserNotificationCenterClient: NotificationCenterClient {
         center.setNotificationCategories(categories)
     }
 
-    func removeAllPendingRequests() {
+    func removePendingRequests(withIdentifiers identifiers: [String]) {
         // Pending only. Delivered notifications are the user's to clear — wiping the ones they
         // have not read yet because the app happened to reopen would lose them information.
-        center.removeAllPendingNotificationRequests()
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
     }
 }

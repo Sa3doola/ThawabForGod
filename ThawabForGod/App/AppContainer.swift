@@ -909,28 +909,31 @@ final class AppContainer {
         return viewModel
     }
 
-    private var cachedPrayerTimesSheetViewModel: PrayerTimesSheetViewModel?
+    private var cachedTodayPrayerTimesViewModel: TodayPrayerTimesViewModel?
 
-    /// The day sheet's view model, built on first use and kept.
-    ///
-    /// Kept so the date the user stepped to is still there if they close the sheet and reopen it
-    /// in the same sitting — and reads its coordinates through Home's rather than capturing them,
-    /// so a live fix that lands while Home is open reaches it too.
-    func prayerTimesSheetViewModel() -> PrayerTimesSheetViewModel {
-        if let cachedPrayerTimesSheetViewModel {
-            return cachedPrayerTimesSheetViewModel
+    /// Today's times use the same live place and calculation settings as Home.
+    func todayPrayerTimesViewModel() -> TodayPrayerTimesViewModel {
+        if let cachedTodayPrayerTimesViewModel {
+            return cachedTodayPrayerTimesViewModel
         }
 
         let home = homeViewModel()
-        let viewModel = PrayerTimesSheetViewModel(
+        let viewModel = TodayPrayerTimesViewModel(
             useCase: getPrayerSchedule,
             calculation: calculationSettings(),
             reminders: reminderPreferences,
             hijriDates: hijriDates,
-            coordinates: { home.coordinates },
+            place: { [settingsStore] in
+                PrayerPlace(
+                    coordinates: home.coordinates,
+                    timeZone: home.timeZone,
+                    name: home.placeName,
+                    isManual: settingsStore.prayerPlace?.isManual ?? false
+                )
+            },
             clock: clock
         )
-        cachedPrayerTimesSheetViewModel = viewModel
+        cachedTodayPrayerTimesViewModel = viewModel
         return viewModel
     }
 

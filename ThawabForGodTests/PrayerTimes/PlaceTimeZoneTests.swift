@@ -434,7 +434,9 @@ struct PlaceTimeZoneReminderTests {
 
         await service.refreshSchedule()
 
-        let fireDates = try center.pending.values.map { request in
+        // The reminders; the window-ending notice is T5's and is checked there.
+        let reminders = center.pending.values.filter { ReminderIdentifier.parse($0.identifier) != nil }
+        let fireDates = try reminders.map { request in
             let trigger = try #require(request.trigger as? UNCalendarNotificationTrigger)
             return try #require(Calendar.gregorian(in: london).date(from: trigger.dateComponents))
         }
