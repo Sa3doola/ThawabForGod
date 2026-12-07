@@ -45,6 +45,20 @@ struct PrayerSettingsWiringTests {
         repository.save(draft, from: original)
     }
 
+    @Test func sheetLocationPickerEditsTheSameDraftWithoutWritingUntilDone() throws {
+        let store = InMemorySettingsStore()
+        let container = try makeContainer(store)
+        let settings = container.makePrayerSettingsViewModel()
+        let picker = container.makeLocationPickerViewModel(settings: settings)
+        let city = try #require(container.offlineCities.city(id: OfflineCityIDs.cairo))
+
+        picker.select(city)
+
+        #expect(picker.location == settings.draft.location)
+        #expect(settings.hasChanges)
+        #expect(SettingsStorePrayerSettingsRepository(store: store).load().location == .automatic)
+    }
+
     // MARK: High — the automatic draft's preview
 
     @Test func switchingADraftFromManualToAutomaticPreviewsTheBestKnownPosition() throws {

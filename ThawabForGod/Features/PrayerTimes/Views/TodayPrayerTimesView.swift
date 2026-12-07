@@ -8,6 +8,7 @@ import SwiftUI
 /// Today's six times and, when available, the two divisions of tonight.
 struct TodayPrayerTimesView: View {
     let viewModel: TodayPrayerTimesViewModel
+    var showSettings: () -> Void = {}
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
@@ -30,9 +31,8 @@ struct TodayPrayerTimesView: View {
                             .foregroundStyle(theme.textSecondary)
                     }
 
-                    if viewModel.timeZone.secondsFromGMT(for: viewModel.day)
-                        != TimeZone.autoupdatingCurrent.secondsFromGMT(for: viewModel.day) {
-                        Text(l10n.string(.placeTimeCaption, viewModel.placeName ?? viewModel.timeZone.identifier))
+                    if let captionName = viewModel.placeTimeCaptionName {
+                        Text(l10n.string(.placeTimeCaption, captionName))
                             .appFont(.caption)
                             .foregroundStyle(theme.textSecondary)
                     }
@@ -43,10 +43,19 @@ struct TodayPrayerTimesView: View {
             content
         }
         .navigationTitle(l10n.string(.todayPrayerTimesTitle))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: showSettings) {
+                    Label(l10n.string(.prayerSettingsTitle), systemImage: "gearshape")
+                }
+            }
+        }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .onAppear { viewModel.load() }
+        .task { await viewModel.start() }
+        .onChange(of: viewModel.currentPlace) { _, _ in viewModel.load() }
+        .onChange(of: viewModel.config) { _, _ in viewModel.load() }
         .alert(
             viewModel.explaining.map { l10n.string($0.labelKey) } ?? "",
             isPresented: Binding(
@@ -170,6 +179,98 @@ private struct TodayPrayerRow: View {
         case .next: theme.accent
         case .passed: theme.textSecondary.opacity(0.5)
         case .upcoming: theme.separator
+        }
+    }
+}
+
+#Preview("Today with night times") {
+    TodayPrayerTimesPreview.view(.full)
+}
+
+#Preview("Night times unavailable") {
+    TodayPrayerTimesPreview.view(.noNight)
+}
+
+#Preview("Prayer times unavailable") {
+    TodayPrayerTimesPreview.view(.unavailable)
+}
+
+#Preview("Arabic, Arabic-Indic digits") {
+    TodayPrayerTimesPreview.view(.full, arabic: true)
+}
+
+private enum TodayPrayerTimesPreview {
+    enum State { case full, noNight, unavailable }
+
+    static func view(_ state: State, arabic: Bool = false) -> some View {
+        let store = InMemorySettingsStore()
+        let language: AppLanguage = arabic ? .arabic : .english
+        let l10n = LocalizationManager(
+            settingsStore: store,
+            numberFormatting: LocaleNumberFormattingService(),
+            timeFormatting: LocaleTimeFormattingService(),
+            language: language
+        )
+        let cairo = BundledOfflineCityRepository().city(id: OfflineCityIDs.cairo)
+        let zone = cairo?.timeZone ?? .gmt
+        let instant = Calendar.gregorian(in: .gmt).date(
+            from: DateComponents(year: 2026, month: 6, day: 15, hour: 13)
+        )!
+        let day = Calendar.gregorian(in: zone).startOfDay(for: instant)
+        let schedule = PrayerSchedule(
+            day: day,
+            times: [
+                (.fajr, 5), (.sunrise, 6), (.dhuhr, 12),
+                (.asr, 15), (.maghrib, 18), (.isha, 20)
+            ].map { prayer, hour in
+                PrayerTime(prayer: prayer, date: Calendar.gregorian(in: zone).date(byAdding: .hour, value: hour, to: day)!)
+            },
+            night: state == .full ? NightTimes(
+                middleOfNight: Calendar.gregorian(in: zone).date(byAdding: .hour, value: 23, to: day)!,
+                lastThirdOfNight: Calendar.gregorian(in: zone).date(byAdding: .hour, value: 25, to: day)!
+            ) : nil
+        )
+        let model = TodayPrayerTimesViewModel(
+            useCase: GetPrayerScheduleUseCase(repository: Repository(schedule: state == .unavailable ? nil : schedule)),
+            calculation: CalculationSettings(config: .default, settingsStore: store),
+            hijriDates: HijriDateService(timeZone: zone, events: []),
+            place: {
+                PrayerPlace(
+                    coordinates: cairo?.coordinates ?? .makkah,
+                    timeZone: zone,
+                    name: cairo?.name(in: language),
+                    isManual: true
+                )
+            },
+            captionName: { cairo?.name(in: language) },
+            clock: Clock(now: instant)
+        )
+
+        return NavigationStack { TodayPrayerTimesView(viewModel: model) }
+            .themed(ThemeManager(settingsStore: store))
+            .localized(l10n)
+            .environment(\.locale, Locale(identifier: arabic ? "ar" : "en"))
+            .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+    }
+
+    private nonisolated struct Repository: PrayerTimeRepositoring {
+        let schedule: PrayerSchedule?
+
+        func schedule(
+            for coordinates: Coordinates,
+            date: Date,
+            config: CalculationConfig,
+            in timeZone: TimeZone
+        ) throws -> PrayerSchedule {
+            guard let schedule else { throw PrayerTimeError.notComputable(date) }
+            return schedule
+        }
+    }
+
+    private nonisolated struct Clock: ClockService {
+        let now: Date
+        func ticks(every interval: Duration) -> AsyncStream<Date> {
+            AsyncStream { $0.finish() }
         }
     }
 }

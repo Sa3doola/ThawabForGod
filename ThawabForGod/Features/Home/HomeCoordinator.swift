@@ -37,6 +37,7 @@ final class HomeCoordinator {
     }
 
     var path = NavigationPath()
+    var isShowingPrayerSettings = false
 
     func show(_ destination: Destination) {
         path.append(destination)

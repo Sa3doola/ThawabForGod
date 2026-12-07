@@ -22,7 +22,7 @@ struct BackgroundModesTests {
         #expect(modes.contains("fetch"))
     }
 
-    @Test func theRefreshTaskIsPermitted() throws {
+    @Test @MainActor func theRefreshTaskIsPermitted() throws {
         let identifiers = try #require(
             Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String]
         )

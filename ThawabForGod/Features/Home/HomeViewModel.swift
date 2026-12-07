@@ -167,10 +167,8 @@ final class HomeViewModel {
     @ObservationIgnored private let quranProgress: (any HomeQuranProgressProviding)?
     /// Where the times are being computed for — the seeded point until a live fix replaces it.
     ///
-    /// Readable from outside so the day sheet can compute *its* day for the same place without
-    /// capturing a value that a live fix would then leave stale. `@ObservationIgnored` still: it
-    /// changes at most once per appearance, and every screen that reads it reads it on load.
-    @ObservationIgnored private(set) var coordinates: Coordinates
+    /// Readable and observable so Today's pushed page follows a live fix while it stays open.
+    private(set) var coordinates: Coordinates
     @ObservationIgnored private let locationService: (any LocationService)?
     /// The reader's choice of place, read each time Home looks for a position rather than once,
     /// so a pick made in Settings is what the next appearance uses.

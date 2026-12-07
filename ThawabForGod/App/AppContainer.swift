@@ -779,6 +779,17 @@ final class AppContainer {
         )
     }
 
+    func makeLocationPickerViewModel(settings: PrayerSettingsViewModel) -> LocationPickerViewModel {
+        LocationPickerViewModel(
+            settings: settings,
+            locationService: locationService,
+            reachability: reachability,
+            resolver: placeNameResolver,
+            cities: offlineCities,
+            language: localizationManager.language
+        )
+    }
+
     /// Step 3 of an apply: the screens drawn from the prayer settings, re-read — Home, Today and
     /// the menu bar (PLAN §3.3). Only the ones that exist; nothing is built to be reloaded.
     ///
@@ -938,6 +949,7 @@ final class AppContainer {
                     isManual: settingsStore.prayerPlace?.isManual ?? false
                 )
             },
+            captionName: { home.placeTimeCaptionName },
             clock: clock
         )
         cachedTodayPrayerTimesViewModel = viewModel

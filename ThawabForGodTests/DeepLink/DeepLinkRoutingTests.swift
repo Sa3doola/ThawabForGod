@@ -83,7 +83,7 @@ struct DeepLinkRoutingTests {
 
         container.open(DeepLink.prayerTimes)
 
-        #expect(container.homeCoordinator.path.count == 1)
+        #expect(container.homeCoordinator.path == NavigationPath([HomeCoordinator.Destination.todayPrayerTimes]))
     }
 
     /// **Both periods open the same chapter**, and that is the corpus telling the truth rather
