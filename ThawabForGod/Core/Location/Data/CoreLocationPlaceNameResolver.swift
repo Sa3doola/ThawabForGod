@@ -48,6 +48,31 @@ actor CoreLocationPlaceNameResolver: PlaceNameResolving {
         return name
     }
 
+    /// A map pick: the city and the placemark's zone (PLAN D6). Not cached: a pick is one request
+    /// made because the reader tapped, not a label redrawn on every appearance.
+    func resolvedPlace(for coordinates: Coordinates) async -> ResolvedPlace? {
+        let location = CLLocation(latitude: coordinates.latitude, longitude: coordinates.longitude)
+
+        guard let placemark = try? await geocoder.reverseGeocodeLocation(location).first else {
+            return nil
+        }
+
+        let resolved = ResolvedPlace(
+            name: Self.cityName(from: placemark),
+            timeZoneID: placemark.timeZone?.identifier
+        )
+        return resolved.name == nil && resolved.timeZoneID == nil ? nil : resolved
+    }
+
+    /// The city first, because a pick is captioned with it ("Cairo time"); widening the same way
+    /// `name(from:)` does where there is no city.
+    private static func cityName(from placemark: CLPlacemark) -> String? {
+        placemark.locality
+            ?? placemark.subAdministrativeArea
+            ?? placemark.administrativeArea
+            ?? placemark.country
+    }
+
     /// The narrowest name that is still recognisable, widening until something answers. At sea or
     /// in a desert `locality` is empty and the country is the honest answer.
     private static func name(from placemark: CLPlacemark) -> String? {

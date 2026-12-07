@@ -744,7 +744,6 @@ final class AppContainer {
     func makePrayerSettingsViewModel() -> PrayerSettingsViewModel {
         let store = settingsStore
         let schedule = getPrayerSchedule
-        let fallback = fallbackCoordinates
         let clock = clock
 
         return PrayerSettingsViewModel(
@@ -768,17 +767,25 @@ final class AppContainer {
                         in: place.timeZone ?? .autoupdatingCurrent
                     )
                 case .automatic:
-                    let coordinates = store.prayerPlace?.coordinates ?? fallback
+                    // What automatic *would* be, not what the store resolves to: while a manual
+                    // pick is still stored, `prayerPlace` is that pick, and a draft switched back
+                    // to automatic must not preview the city it is leaving (REVIEW-T4 High). And
+                    // no Makkah fallback: an automatic place nothing has ever located has no times
+                    // to preview, which `nil` says.
+                    guard let coordinates = store.bestKnownCoordinates else { return nil }
                     return try? schedule.schedule(for: coordinates, date: clock.now, config: draft.calculation)
                 }
             }
         )
     }
 
-    /// Step 3 of an apply: the screens drawn from the prayer settings, re-read. Only the ones that
-    /// exist; nothing is built to be reloaded.
+    /// Step 3 of an apply: the screens drawn from the prayer settings, re-read — Home, Today and
+    /// the menu bar (PLAN §3.3). Only the ones that exist; nothing is built to be reloaded.
+    ///
+    /// Today after Home, because Today's place is read from Home's.
     private func reloadPrayerScreens() {
         cachedHomeViewModel?.reload(coordinates: settingsStore.prayerPlace?.coordinates ?? fallbackCoordinates)
+        cachedTodayPrayerTimesViewModel?.load()
         #if os(macOS)
         menuBar?.refresh()
         #endif

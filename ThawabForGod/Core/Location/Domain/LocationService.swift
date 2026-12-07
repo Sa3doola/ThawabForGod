@@ -33,7 +33,13 @@ nonisolated enum LocationError: Error, Equatable, Sendable {
 /// on, and this is UI-facing besides. Callers are already on the main actor.
 @MainActor
 protocol LocationService: AnyObject {
+    /// The standing answer. **Observable** in the app's implementation, so a screen that reads it
+    /// redraws when the reader changes it in the Settings app and comes back (PLAN §3.2).
     var authorization: LocationAuthorization { get }
+
+    /// Re-reads the answer from the system, for a screen returning to the foreground: the one
+    /// moment the reader can have changed it without the app being told yet.
+    func refreshAuthorization()
 
     /// Prompts for when-in-use access and resolves once the user has answered.
     ///
@@ -44,4 +50,10 @@ protocol LocationService: AnyObject {
 
     /// A single reading of the device's position.
     func currentCoordinates() async throws -> Coordinates
+}
+
+extension LocationService {
+    /// Nothing to re-read for a service whose `authorization` is always current, which is every
+    /// double and preview stand-in. `CoreLocationService` replaces it.
+    func refreshAuthorization() {}
 }

@@ -5,6 +5,7 @@
 
 import CoreLocation
 import Foundation
+import Observation
 
 /// `CLLocationManager` behind the `LocationService` protocol.
 ///
@@ -22,24 +23,42 @@ import Foundation
 /// place to look when the cached position is wrong. What reads it back is a widget or a
 /// reminder, neither of which may ask CoreLocation for itself; see
 /// `SettingsStore.bestKnownCoordinates`.
+///
+/// `@Observable` for one property, `authorization`, stored rather than read through to the
+/// manager so a screen can watch it: the location picker swaps between the map and the city list
+/// as the reader grants or revokes access (PLAN §3.2, T11). The delegate keeps it current, and
+/// `refreshAuthorization()` re-reads it when the app comes back to the foreground.
+@Observable
 @MainActor
 final class CoreLocationService: NSObject, LocationService {
-    private let manager: CLLocationManager
-    private let settingsStore: any SettingsStore
+    @ObservationIgnored private let manager: CLLocationManager
+    @ObservationIgnored private let settingsStore: any SettingsStore
 
-    private var authorizationRequest: CheckedContinuation<LocationAuthorization, Never>?
-    private var coordinatesRequest: CheckedContinuation<Coordinates, Error>?
+    @ObservationIgnored private var authorizationRequest: CheckedContinuation<LocationAuthorization, Never>?
+    @ObservationIgnored private var coordinatesRequest: CheckedContinuation<Coordinates, Error>?
+
+    private(set) var authorization: LocationAuthorization
 
     init(settingsStore: any SettingsStore) {
-        manager = CLLocationManager()
+        let manager = CLLocationManager()
+        self.manager = manager
         self.settingsStore = settingsStore
+        self.authorization = LocationAuthorization(manager.authorizationStatus)
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyKilometer
     }
 
-    var authorization: LocationAuthorization {
-        LocationAuthorization(manager.authorizationStatus)
+    func refreshAuthorization() {
+        updateAuthorization()
+    }
+
+    /// Writes only on a change, so a re-read that finds the same answer redraws nothing.
+    private func updateAuthorization() {
+        let current = LocationAuthorization(manager.authorizationStatus)
+        if current != authorization {
+            authorization = current
+        }
     }
 
     @discardableResult
@@ -98,6 +117,8 @@ final class CoreLocationService: NSObject, LocationService {
 
 extension CoreLocationService: CLLocationManagerDelegate {
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        updateAuthorization()
+
         // This also fires once when the delegate is first assigned, while the status is still
         // undetermined and no request is outstanding — hence both guards.
         guard authorization != .notDetermined else { return }
