@@ -9,6 +9,7 @@ import SwiftUI
 struct TodayPrayerTimesView: View {
     let viewModel: TodayPrayerTimesViewModel
     var showSettings: () -> Void = {}
+    var showCalendar: () -> Void = {}
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
@@ -44,6 +45,11 @@ struct TodayPrayerTimesView: View {
         }
         .navigationTitle(l10n.string(.todayPrayerTimesTitle))
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: showCalendar) {
+                    Label(l10n.string(.prayerMonthTitle), systemImage: "calendar")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button(action: showSettings) {
                     Label(l10n.string(.prayerSettingsTitle), systemImage: "gearshape")

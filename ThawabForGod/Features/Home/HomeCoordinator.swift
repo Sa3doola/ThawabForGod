@@ -34,6 +34,7 @@ final class HomeCoordinator {
         case moonScene
         case occasionsYear
         case todayPrayerTimes
+        case prayerMonth
     }
 
     var path = NavigationPath()

@@ -52,6 +52,7 @@ struct AppSectionView: View {
             open: container.open,
             customizationViewModel: container.homeCustomizationViewModel(),
             todayPrayerTimesViewModel: container.todayPrayerTimesViewModel(),
+            prayerMonthViewModel: container.prayerMonthViewModel(),
             makePrayerSettingsViewModel: container.makePrayerSettingsViewModel,
             makeLocationPickerViewModel: container.makeLocationPickerViewModel,
             notificationService: container.notificationService,

@@ -12,6 +12,8 @@ import Foundation
 /// Arabic-Indic digits must see `٥:٤٢ AM`. A plain `Locale(identifier: "en")` cannot express
 /// that, so neither can `Text(date, style:)`.
 nonisolated protocol TimeFormattingService: Sendable {
+    /// A day or year in the chosen calendar digits, without grouping.
+    func calendarNumberString(_ value: Int, system: NumberSystem) -> String
     /// A clock time — `5:42 AM`, `٥:٤٢ ص`.
     ///
     /// - Parameter clock: 12- or 24-hour form. `.system` leaves it to the locale, which is the

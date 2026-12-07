@@ -116,6 +116,32 @@ final class LocalizationManager {
         numberFormatting.string(from: value, fractionDigits: fractionDigits, system: numberSystem)
     }
 
+    /// Calendar range digits use the time formatter and the live number-system preference.
+    func calendarNumberString(_ value: Int) -> String {
+        timeFormatting.calendarNumberString(value, system: numberSystem)
+    }
+
+    func prayerMonthRange(_ range: PrayerMonth.OtherCalendarRange, in timeZone: TimeZone) -> String {
+        let number: (Int, Bool) -> String = { [self] value, _ in calendarNumberString(value) }
+        switch range {
+        case .gregorian(let first, let last):
+            let calendar = Calendar.gregorian(in: timeZone)
+            let formatter = DateFormatter()
+            formatter.locale = language.locale
+            formatter.calendar = calendar
+            formatter.timeZone = timeZone
+            formatter.setLocalizedDateFormatFromTemplate("LLLL")
+            return DateRangeText.gregorian(
+                from: first, to: last, calendar: calendar,
+                monthName: formatter.string(from:), number: number
+            )
+        case .hijri(let first, let last):
+            return DateRangeText.hijri(
+                from: first, to: last, localized: { [self] in string($0) }, number: number
+            )
+        }
+    }
+
     /// A clock time in the user's language and digits. Prefer this over `Text(date, style:)`,
     /// which can only follow the locale and so cannot honour a digit choice made separately
     /// from the language.

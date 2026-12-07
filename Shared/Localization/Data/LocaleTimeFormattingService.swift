@@ -157,6 +157,10 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
         return formatters
     }
 
+    func calendarNumberString(_ value: Int, system: NumberSystem) -> String {
+        plainFormatters[system]?.string(from: NSNumber(value: value)) ?? ""
+    }
+
     func timeString(
         from date: Date,
         language: AppLanguage,
