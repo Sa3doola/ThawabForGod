@@ -62,7 +62,8 @@ nonisolated struct StubQiblaEngine: PrayerTimeCalculating {
     func schedule(
         for coordinates: Coordinates,
         date: Date,
-        config: CalculationConfig
+        config: CalculationConfig,
+        in timeZone: TimeZone
     ) throws -> PrayerSchedule {
         // Nothing here asks for prayer times; answering would only invite a test to rely on it.
         throw PrayerTimeError.notComputable(date)

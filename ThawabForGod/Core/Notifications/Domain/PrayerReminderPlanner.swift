@@ -62,9 +62,35 @@ nonisolated struct PrayerReminderPlanner: Sendable {
         config: CalculationConfig,
         enabled: Set<Prayer>
     ) -> [PrayerReminder] {
+        reminders(from: now, coordinates: coordinates, config: config, enabled: enabled, zone: nil)
+    }
+
+    /// The same, for a place in `timeZone` (PLAN D6): the window is the place's next days, each
+    /// reminder's identifier names the place's civil day, and its time is stated on the place's
+    /// clock. The instants are the place's prayer times whatever zone the device is in.
+    func reminders(
+        from now: Date,
+        coordinates: Coordinates,
+        config: CalculationConfig,
+        enabled: Set<Prayer>,
+        in timeZone: TimeZone
+    ) -> [PrayerReminder] {
+        reminders(from: now, coordinates: coordinates, config: config, enabled: enabled, zone: timeZone)
+    }
+
+    /// `zone == nil` is the planner's own calendar and the repository's own day: what every
+    /// refresh did before a place had a zone.
+    private func reminders(
+        from now: Date,
+        coordinates: Coordinates,
+        config: CalculationConfig,
+        enabled: Set<Prayer>,
+        zone: TimeZone?
+    ) -> [PrayerReminder] {
         let wanted = enabled.filter(\.isObligatory)
         guard !wanted.isEmpty, windowDays > 0 else { return [] }
 
+        let calendar = zone.map(Calendar.gregorian(in:)) ?? calendar
         let today = calendar.startOfDay(for: now)
         var reminders: [PrayerReminder] = []
 
@@ -73,7 +99,7 @@ nonisolated struct PrayerReminderPlanner: Sendable {
                   // A day that cannot be computed is skipped rather than fatal: inside the
                   // polar circles some days genuinely have no Fajr, and the rest of the window
                   // is still worth scheduling.
-                  let schedule = try? repository.schedule(for: coordinates, date: day, config: config) else {
+                  let schedule = try? daySchedule(for: coordinates, date: day, config: config, zone: zone) else {
                 continue
             }
 
@@ -83,12 +109,26 @@ nonisolated struct PrayerReminderPlanner: Sendable {
                 guard let id = ReminderIdentifier.make(day: dayComponents, prayer: time.prayer) else {
                     continue
                 }
-                reminders.append(PrayerReminder(prayer: time.prayer, date: time.date, id: id))
+                reminders.append(
+                    PrayerReminder(prayer: time.prayer, date: time.date, id: id, timeZone: zone)
+                )
             }
         }
 
         // Sorted before clamping, so if the ceiling is ever reached it is the furthest-out
         // reminders that are dropped — the ones a later refresh will schedule anyway.
         return Array(reminders.sorted { $0.date < $1.date }.prefix(Self.systemPendingLimit))
+    }
+
+    private func daySchedule(
+        for coordinates: Coordinates,
+        date: Date,
+        config: CalculationConfig,
+        zone: TimeZone?
+    ) throws -> PrayerSchedule {
+        guard let zone else {
+            return try repository.schedule(for: coordinates, date: date, config: config)
+        }
+        return try repository.schedule(for: coordinates, date: date, config: config, in: zone)
     }
 }

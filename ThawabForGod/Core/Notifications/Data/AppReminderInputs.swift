@@ -32,18 +32,23 @@ struct AppReminderInputs: ReminderInputsProviding {
     }
 
     func currentInputs() async -> ReminderInputs {
-        ReminderInputs(
-            coordinates: await resolvedCoordinates(),
+        let place = await resolvedPlace()
+
+        return ReminderInputs(
+            coordinates: place.coordinates,
             // The same effective config Home and the widget read: the reader's choices, the
             // region's recommendation where there are none, and their corrections either way.
             config: settingsStore.effectiveCalculationConfig(),
-            enabledPrayers: settingsStore.enabledReminderPrayers
+            enabledPrayers: settingsStore.enabledReminderPrayers,
+            timeZone: place.timeZone
         )
     }
 
-    private func resolvedCoordinates() async -> Coordinates? {
-        if let manual = manualCoordinates() {
-            return manual
+    /// The point, and the zone when it is a manual pick's (PLAN D6). An automatic place has no
+    /// zone here: it is planned in the device's, as it always was.
+    private func resolvedPlace() async -> (coordinates: Coordinates?, timeZone: TimeZone?) {
+        if let manual = manualPlace() {
+            return (manual.coordinates, manual.timeZone)
         }
 
         // Asked only when already granted: `currentCoordinates()` on an undetermined permission
@@ -53,7 +58,10 @@ struct AppReminderInputs: ReminderInputsProviding {
            let live = try? await location.currentCoordinates() {
             // The store is read again after the await: a city picked while the fix was in flight
             // wins, and the fix is dropped.
-            return manualCoordinates() ?? live
+            if let manual = manualPlace() {
+                return (manual.coordinates, manual.timeZone)
+            }
+            return (live, nil)
         }
 
         // Read now rather than before the await, for the same reason. An automatic place is
@@ -61,12 +69,13 @@ struct AppReminderInputs: ReminderInputsProviding {
         // onboarding and whose fix has just failed is better served by where the app last saw
         // them than by where they said they were months ago. `CoreLocationService` keeps that
         // cache; nothing here writes it.
-        return settingsStore.prayerPlace?.coordinates
+        let place = settingsStore.prayerPlace
+        return (place?.coordinates, place?.isManual == true ? place?.timeZone : nil)
     }
 
-    /// The manual pick's point, or `nil` when the place is automatic.
-    private func manualCoordinates() -> Coordinates? {
+    /// The manual pick, or `nil` when the place is automatic.
+    private func manualPlace() -> PrayerPlace? {
         guard let place = settingsStore.prayerPlace, place.isManual else { return nil }
-        return place.coordinates
+        return place
     }
 }

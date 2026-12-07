@@ -21,7 +21,9 @@ nonisolated struct NextPrayerTimeline: Sendable {
     private let settingsStore: any SettingsStore
     private let calendar: Calendar
 
-    /// - Parameter timeZone: the device's, and the calendar is built here rather than taken from
+    /// - Parameter timeZone: the device's. It is what an automatic place is computed in, and what
+    ///   a manual pick with no zone of its own falls back to; a manual pick that knows its zone
+    ///   is computed in that instead (PLAN D6). The calendar is built here rather than taken from
     ///   `Calendar.current` for the reason `PrayerTimeEngine` documents — a device set to the
     ///   Islamic calendar returns Hijri components, and day arithmetic on those is nonsense.
     init(
@@ -43,18 +45,24 @@ nonisolated struct NextPrayerTimeline: Sendable {
     /// answer for — becomes an entry that says so, because an empty timeline is a blank
     /// rectangle on somebody's Home Screen with no way to find out why.
     func entries(from now: Date) -> [NextPrayerSnapshot] {
-        let style = currentStyle()
-
         // `prayerPlace`, the same answer Home and the reminders read: a manual pick if there is
         // one, which no fix the app took since can override, and the device's last position
-        // otherwise. Its time zone is not used yet (T17), so the day is still the device's.
-        guard let coordinates = settingsStore.prayerPlace?.coordinates else {
-            return [NextPrayerSnapshot(date: now, content: .noLocation, style: style)]
+        // otherwise. Its zone decides which civil day "today" is and whose clock the times are
+        // read on, so a city picked on the other side of the world shows its own day.
+        let place = settingsStore.prayerPlace(deviceTimeZone: calendar.timeZone)
+
+        guard let place else {
+            return [NextPrayerSnapshot(date: now, content: .noLocation, style: currentStyle(in: calendar.timeZone))]
         }
 
+        let style = currentStyle(in: place.timeZone)
         let config = settingsStore.effectiveCalculationConfig()
+        let coordinates = place.coordinates
+        let timeZone = place.timeZone
 
-        guard let today = try? schedule.schedule(for: coordinates, date: now, config: config) else {
+        guard let today = try? schedule.schedule(
+            for: coordinates, date: now, config: config, in: timeZone
+        ) else {
             return [NextPrayerSnapshot(date: now, content: .notComputable, style: style)]
         }
 
@@ -63,7 +71,7 @@ nonisolated struct NextPrayerTimeline: Sendable {
         let transitions = [now] + today.times.map(\.date).filter { $0 > now }
 
         let snapshots = transitions.compactMap { moment in
-            snapshot(at: moment, coordinates: coordinates, config: config, style: style)
+            snapshot(at: moment, coordinates: coordinates, timeZone: timeZone, config: config, style: style)
         }
 
         // Only reachable if every one of today's remaining markers failed to resolve, which
@@ -96,11 +104,12 @@ nonisolated struct NextPrayerTimeline: Sendable {
     private func snapshot(
         at moment: Date,
         coordinates: Coordinates,
+        timeZone: TimeZone,
         config: CalculationConfig,
         style: NextPrayerSnapshot.Style
     ) -> NextPrayerSnapshot? {
         guard let upcoming = try? schedule.upcomingPrayer(
-            for: coordinates, at: moment, config: config
+            for: coordinates, at: moment, config: config, in: timeZone
         ) else {
             return nil
         }
@@ -109,11 +118,11 @@ nonisolated struct NextPrayerTimeline: Sendable {
         // day the countdown is now pointing into. Showing today's would put six times in the
         // past under a countdown to a seventh that is not among them.
         let listDay = upcoming.isTomorrow
-            ? calendar.date(byAdding: .day, value: 1, to: moment) ?? moment
+            ? Calendar.gregorian(in: timeZone).date(byAdding: .day, value: 1, to: moment) ?? moment
             : moment
 
         guard let times = try? schedule.schedule(
-            for: coordinates, date: listDay, config: config
+            for: coordinates, date: listDay, config: config, in: timeZone
         ) else {
             return nil
         }
@@ -137,7 +146,7 @@ nonisolated struct NextPrayerTimeline: Sendable {
     /// the user has never chosen, and the device decides. The language is the *process's*, which
     /// in an extension is the extension's own bundle, and correct: both bundles carry the same
     /// string catalog and iOS gives them the same preferred localization.
-    private func currentStyle() -> NextPrayerSnapshot.Style {
+    private func currentStyle(in timeZone: TimeZone) -> NextPrayerSnapshot.Style {
         let language = AppLanguage.current()
 
         return NextPrayerSnapshot.Style(
@@ -147,7 +156,8 @@ nonisolated struct NextPrayerTimeline: Sendable {
                 .flatMap(ClockFormat.init(rawValue:)) ?? .fallback,
             accent: settingsStore.string(for: .accentPalette)
                 .flatMap(AccentPalette.init(rawValue:)) ?? .fallback,
-            language: language
+            language: language,
+            timeZone: timeZone
         )
     }
 }

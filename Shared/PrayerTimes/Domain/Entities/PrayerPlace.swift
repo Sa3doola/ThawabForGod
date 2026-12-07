@@ -10,8 +10,8 @@ import Foundation
 /// disagree about where the reader is.
 ///
 /// It carries a time zone because a place has one (D6): a city picked on the other side of the
-/// world has its own civil day and its own clock. Consumers move onto it in T17; until then they
-/// keep the device's zone.
+/// world has its own civil day and its own clock. Home, the widget, the menu bar and the
+/// reminders compute the day and state the times in it; the instants themselves are absolute.
 nonisolated struct PrayerPlace: Equatable, Sendable {
     let coordinates: Coordinates
 

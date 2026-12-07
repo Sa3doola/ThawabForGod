@@ -25,6 +25,24 @@ nonisolated struct ReminderInputs: Equatable, Sendable {
     let config: CalculationConfig
 
     let enabledPrayers: Set<Prayer>
+
+    /// A manual place's zone (PLAN D6): which civil days the window covers, and whose clock the
+    /// banner's time is written on. `nil` for an automatic place, which is planned exactly as it
+    /// always was, in the device's. It never moves *when* a reminder fires: the instants come
+    /// from the place's coordinates and are absolute.
+    let timeZone: TimeZone?
+
+    init(
+        coordinates: Coordinates?,
+        config: CalculationConfig,
+        enabledPrayers: Set<Prayer>,
+        timeZone: TimeZone? = nil
+    ) {
+        self.coordinates = coordinates
+        self.config = config
+        self.enabledPrayers = enabledPrayers
+        self.timeZone = timeZone
+    }
 }
 
 /// Supplies the state of the world to a refresh.

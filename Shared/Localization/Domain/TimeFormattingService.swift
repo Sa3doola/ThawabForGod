@@ -24,6 +24,17 @@ nonisolated protocol TimeFormattingService: Sendable {
         clock: ClockFormat
     ) -> String
 
+    /// The same clock time **on a given zone's clock**: a place's, when prayer times are shown
+    /// for a city whose clock is not the device's (PLAN D6). Cairo's Maghrib reads `4:55 PM` on a
+    /// phone in London, not `2:55 PM`.
+    func timeString(
+        from date: Date,
+        language: AppLanguage,
+        system: NumberSystem,
+        clock: ClockFormat,
+        timeZone: TimeZone
+    ) -> String
+
     /// A calendar date — `20 August 2026`, `٢٠ أغسطس ٢٠٢٦`.
     ///
     /// Gregorian, always. The Hijri date is a separate thing the app computes itself through
@@ -31,6 +42,14 @@ nonisolated protocol TimeFormattingService: Sendable {
     /// who set iOS to the Islamic calendar saw the same date twice, in two conversions that do
     /// not always agree.
     func dateString(from date: Date, language: AppLanguage, system: NumberSystem) -> String
+
+    /// The same date, as the civil day `date` falls in **in `timeZone`**.
+    func dateString(
+        from date: Date,
+        language: AppLanguage,
+        system: NumberSystem,
+        timeZone: TimeZone
+    ) -> String
 
     /// The same date with the month abbreviated and the year dropped — `2 Sep`, `٢ سبتمبر`.
     ///

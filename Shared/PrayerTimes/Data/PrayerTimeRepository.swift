@@ -25,4 +25,13 @@ nonisolated struct PrayerTimeRepository: PrayerTimeRepositoring {
     ) throws -> PrayerSchedule {
         try engine.schedule(for: coordinates, date: date, config: config)
     }
+
+    func schedule(
+        for coordinates: Coordinates,
+        date: Date,
+        config: CalculationConfig,
+        in timeZone: TimeZone
+    ) throws -> PrayerSchedule {
+        try engine.schedule(for: coordinates, date: date, config: config, in: timeZone)
+    }
 }

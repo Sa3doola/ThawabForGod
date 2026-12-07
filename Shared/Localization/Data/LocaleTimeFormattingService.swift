@@ -7,10 +7,12 @@ import Foundation
 
 /// `DateFormatter`-backed clock times, one formatter per language/digit pairing.
 ///
-/// Safety invariant for `@unchecked Sendable`: every formatter is fully configured in `init`
-/// and never mutated afterwards. Foundation documents `DateFormatter` as safe for concurrent
-/// *formatting* under exactly that condition. Building them once is worth the code — a
-/// running countdown reformats a screenful of times every second.
+/// Safety invariant for `@unchecked Sendable`: every formatter is fully configured before anyone
+/// can reach it and never mutated afterwards. Foundation documents `DateFormatter` as safe for
+/// concurrent *formatting* under exactly that condition. The device-zone formatters are built in
+/// `init`; a formatter for another zone is built on first use, fully, and only then put in a
+/// cache that a lock guards. Building them once is worth the code — a running countdown
+/// reformats a screenful of times every second.
 nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unchecked Sendable {
     private struct Style: Hashable {
         let language: AppLanguage
@@ -40,6 +42,23 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
 
     /// Leading component of a countdown — unpadded, so it reads `9:05`, not `09:05`.
     private let plainFormatters: [NumberSystem: NumberFormatter]
+
+    /// Formatters for a place's zone, when it is not the device's (PLAN D6). Built on demand —
+    /// most readers never pick a distant city, and those who do pick one at a time.
+    private enum ZonedKind: Hashable {
+        case time(ClockFormat)
+        case date
+    }
+
+    private struct ZonedKey: Hashable {
+        let kind: ZonedKind
+        let language: AppLanguage
+        let system: NumberSystem
+        let zone: String
+    }
+
+    private let zonedLock = NSLock()
+    private var zonedFormatters: [ZonedKey: DateFormatter] = [:]
 
     init() {
         var times: [Style: DateFormatter] = [:]
@@ -151,8 +170,70 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
         return formatter.string(from: date)
     }
 
+    func timeString(
+        from date: Date,
+        language: AppLanguage,
+        system: NumberSystem,
+        clock: ClockFormat,
+        timeZone: TimeZone
+    ) -> String {
+        // The device's own zone goes through the formatters built in `init`, so an automatic
+        // place formats exactly as it always has.
+        guard !Self.isDeviceZone(timeZone) else {
+            return timeString(from: date, language: language, system: system, clock: clock)
+        }
+
+        let key = ZonedKey(kind: .time(clock), language: language, system: system, zone: timeZone.identifier)
+        return zonedFormatter(for: key, timeZone: timeZone).string(from: date)
+    }
+
     func dateString(from date: Date, language: AppLanguage, system: NumberSystem) -> String {
         dateFormatters[DateStyle(language: language, system: system)]?.string(from: date) ?? ""
+    }
+
+    func dateString(
+        from date: Date,
+        language: AppLanguage,
+        system: NumberSystem,
+        timeZone: TimeZone
+    ) -> String {
+        guard !Self.isDeviceZone(timeZone) else {
+            return dateString(from: date, language: language, system: system)
+        }
+
+        let key = ZonedKey(kind: .date, language: language, system: system, zone: timeZone.identifier)
+        return zonedFormatter(for: key, timeZone: timeZone).string(from: date)
+    }
+
+    private static func isDeviceZone(_ timeZone: TimeZone) -> Bool {
+        timeZone.identifier == TimeZone.autoupdatingCurrent.identifier
+    }
+
+    /// The cached formatter for `key`, built in full under the lock the first time it is asked for.
+    private func zonedFormatter(for key: ZonedKey, timeZone: TimeZone) -> DateFormatter {
+        zonedLock.withLock {
+            if let cached = zonedFormatters[key] { return cached }
+
+            let formatter = DateFormatter()
+            formatter.locale = Locale(
+                identifier: "\(key.language.rawValue)@numbers=\(key.system.numberingSystemTag)"
+            )
+
+            switch key.kind {
+            case .time(let clock):
+                // The same template as the device-zone formatters, so only the clock differs.
+                formatter.setLocalizedDateFormatFromTemplate(clock.dateFormatTemplate)
+            case .date:
+                formatter.calendar = .gregorian(in: timeZone)
+                formatter.setLocalizedDateFormatFromTemplate("dMMMMy")
+            }
+
+            // Last, so nothing set above can hand the formatter a different zone.
+            formatter.timeZone = timeZone
+
+            zonedFormatters[key] = formatter
+            return formatter
+        }
     }
 
     func shortDateString(from date: Date, language: AppLanguage, system: NumberSystem) -> String {

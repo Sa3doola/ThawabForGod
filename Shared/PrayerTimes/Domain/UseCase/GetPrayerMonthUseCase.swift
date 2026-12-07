@@ -56,8 +56,10 @@ nonisolated struct GetPrayerMonthUseCase: Sendable {
         let days = civilDays(of: kind).map { day in
             PrayerMonthDay(
                 date: day,
-                hijri: hijriDates.hijriComponents(for: day),
-                schedule: try? repository.schedule(for: coordinates, date: day, config: config)
+                hijri: hijriDates.hijriComponents(for: day, in: calendar.timeZone),
+                schedule: try? repository.schedule(
+                    for: coordinates, date: day, config: config, in: calendar.timeZone
+                )
             )
         }
 

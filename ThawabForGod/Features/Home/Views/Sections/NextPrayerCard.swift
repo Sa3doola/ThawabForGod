@@ -45,7 +45,11 @@ struct NextPrayerCard: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                NextPrayerHeadline(state: state, placeName: viewModel.placeName)
+                NextPrayerHeadline(
+                    state: state,
+                    placeName: viewModel.placeName,
+                    placeTimeCaptionName: viewModel.placeTimeCaptionName
+                )
                 NextPrayerCountdown(viewModel: viewModel, state: state)
                 NextPrayerRail(viewModel: viewModel, state: state)
             }
@@ -161,6 +165,9 @@ private struct NextPrayerRail: View {
 private struct NextPrayerHeadline: View {
     let state: NextPrayerState
     let placeName: String?
+    /// The city whose clock the times are on, when it is not the device's. See
+    /// `HomeViewModel.placeTimeCaptionName`.
+    let placeTimeCaptionName: String?
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
@@ -187,6 +194,14 @@ private struct NextPrayerHeadline: View {
                     .foregroundStyle(theme.textSecondary)
             }
 
+            // Every time on this card is on the place's clock. When that is not the clock on the
+            // reader's phone, say so, or "Maghrib 4:55 PM" reads as a time two hours away.
+            if let placeTimeCaptionName {
+                Label(l10n.string(.placeTimeCaption, placeTimeCaptionName), systemImage: "clock")
+                    .appFont(.footnote, weight: .medium)
+                    .foregroundStyle(theme.textSecondary)
+            }
+
             // Absent rather than empty when there is no name: the coordinates work offline, the
             // name does not, and a placeholder would advertise a failure nobody can act on.
 //            if let placeName {
@@ -205,7 +220,7 @@ private struct NextPrayerHeadline: View {
     }
 
     private var time: some View {
-        Text(l10n.timeString(state.upcoming.date))
+        Text(l10n.timeString(state.upcoming.date, in: state.timeZone))
             .appFont(.title3, weight: .semibold)
             .foregroundStyle(theme.textSecondary)
             .monospacedDigit()
@@ -263,7 +278,7 @@ private struct NextPrayerCountdown: View {
     }
     
     private var time: some View {
-        Text(l10n.timeString(state.upcoming.date))
+        Text(l10n.timeString(state.upcoming.date, in: state.timeZone))
             .appFont(.headline, weight: .semibold)
             .foregroundStyle(theme.textSecondary)
             .monospacedDigit()

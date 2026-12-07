@@ -105,7 +105,7 @@ struct MenuBarPanelView: View {
                     .monospacedDigit()
                     .foregroundStyle(theme.textPrimary)
 
-                Text(l10n.timeString(upcoming.date))
+                Text(l10n.timeString(upcoming.date, in: viewModel.timeZone))
                     .appFont(.footnote)
                     .foregroundStyle(theme.textSecondary)
             }
@@ -140,7 +140,7 @@ struct MenuBarPanelView: View {
 
                     Spacer(minLength: AppSpacing.sm)
 
-                    Text(l10n.timeString(time.date))
+                    Text(l10n.timeString(time.date, in: viewModel.timeZone))
                         .appFont(.callout, weight: isCurrent ? .semibold : .regular)
                         .monospacedDigit()
                 }

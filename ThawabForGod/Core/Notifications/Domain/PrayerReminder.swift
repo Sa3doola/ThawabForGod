@@ -23,6 +23,18 @@ nonisolated struct PrayerReminder: Equatable, Sendable, Identifiable {
     /// that is already pending *replaces* it rather than adding a second, so two refreshes that
     /// overlap converge on the same set instead of doubling it.
     let id: String
+
+    /// A manual place's zone, whose clock the banner states the time on (PLAN D6). `nil` for an
+    /// automatic place: the device's clock, whatever zone the device is in when it is read.
+    /// Presentation only; `date` is absolute either way.
+    let timeZone: TimeZone?
+
+    init(prayer: Prayer, date: Date, id: String, timeZone: TimeZone? = nil) {
+        self.prayer = prayer
+        self.date = date
+        self.id = id
+        self.timeZone = timeZone
+    }
 }
 
 /// Builds and reads back a reminder's identifier.

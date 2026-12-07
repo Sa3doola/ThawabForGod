@@ -28,12 +28,15 @@ struct LocalizedReminderContent: ReminderContentProviding {
 
         return ReminderContent(
             title: l10n.string(reminder.prayer.labelKey),
-            subtitle: l10n.timeString(reminder.date),
+            // A manual place's time is stated on its own clock, the same one Home shows it on.
+            subtitle: reminder.timeZone.map { l10n.timeString(reminder.date, in: $0) }
+                ?? l10n.timeString(reminder.date),
             body: body,
             presentation: ReminderPresentation(
                 subject: .prayer(reminder.prayer),
                 date: reminder.date,
-                body: body
+                body: body,
+                timeZoneIdentifier: reminder.timeZone?.identifier
             )
         )
     }

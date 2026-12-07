@@ -122,12 +122,23 @@ final class UserNotificationService: NotificationService {
 
         // Planned before anything is cleared, so a failure to compute leaves the existing
         // window in place rather than replacing it with nothing.
-        let reminders = planner.reminders(
-            from: now(),
-            coordinates: coordinates,
-            config: inputs.config,
-            enabled: inputs.enabledPrayers
-        )
+        // A manual place is planned in its own zone; an automatic one in the planner's.
+        let reminders = if let timeZone = inputs.timeZone {
+            planner.reminders(
+                from: now(),
+                coordinates: coordinates,
+                config: inputs.config,
+                enabled: inputs.enabledPrayers,
+                in: timeZone
+            )
+        } else {
+            planner.reminders(
+                from: now(),
+                coordinates: coordinates,
+                config: inputs.config,
+                enabled: inputs.enabledPrayers
+            )
+        }
 
         cancelAll()
 

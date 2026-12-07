@@ -131,7 +131,25 @@ final class HomeViewModel {
     private(set) var currentDate: Date
 
     /// How Home says hello, by the hour of `currentDate`.
+    ///
+    /// On the device's clock even when the place has its own: the greeting is for the reader,
+    /// who is where the phone is, not where the times are for.
     var greeting: HomeGreeting { HomeGreeting.at(currentDate, calendar: calendar) }
+
+    /// Whose civil day and clock the screen shows: the place's (PLAN D6). A manual pick's own zone
+    /// when it has one; the device's otherwise, which is every automatic place.
+    ///
+    /// Stored, and moved by `refresh()`, so a view that formats a time with it redraws when the
+    /// reader switches between a distant city and their own position.
+    private(set) var timeZone: TimeZone
+
+    /// The name for the "Cairo time" caption, or `nil` when no caption is needed.
+    ///
+    /// Present only when the place's clock reads differently from the device's right now: a
+    /// caption that says "Riyadh time" on a phone in Kuwait, whose clocks agree, would only make
+    /// the reader wonder what is different. The manual pick's name, or the city in its zone's
+    /// identifier for a map pick that resolved no name.
+    private(set) var placeTimeCaptionName: String?
 
     /// How the times are being calculated right now.
     ///
@@ -234,9 +252,13 @@ final class HomeViewModel {
         // no computation that can fail, so the screen has one from its first frame and the
         // header never flickers in behind the loading state.
         let instant = clock.now
+        let zone = Self.placeTimeZone(of: prayerLocation())
         self.currentDate = instant
-        self.hijriDate = hijriDates.hijriComponents(for: instant)
-        self.todaysEvents = hijriDates.islamicEvents(on: instant)
+        self.timeZone = zone ?? calendar.timeZone
+        self.hijriDate = zone.map { hijriDates.hijriComponents(for: instant, in: $0) }
+            ?? hijriDates.hijriComponents(for: instant)
+        self.todaysEvents = zone.map { hijriDates.islamicEvents(on: instant, in: $0) }
+            ?? hijriDates.islamicEvents(on: instant)
 
         // Read here rather than in `start()` so the stack is in its final order on the first
         // frame. It is a synchronous read of `UserDefaults`, not a trip to a database.
@@ -452,19 +474,29 @@ final class HomeViewModel {
     }
 
     /// Recomputes everything from the current instant.
+    ///
+    /// For a manual pick with a zone, every day boundary and the Hijri date are the place's
+    /// (PLAN D6). Every other place goes through the zone-less calls it always did, so an
+    /// automatic place is computed exactly as before.
     func refresh() {
         let instant = clock.now
+        let location = prayerLocation()
+        let zone = Self.placeTimeZone(of: location)
         currentDate = instant
+        timeZone = zone ?? calendar.timeZone
+        placeTimeCaptionName = captionName(for: location, zone: zone, at: instant)
 
         // Ahead of the schedule, and outside the `do`: the date is what the day is, whether or
         // not the times worked out. It also lets the roll into a new day — which `tick()`
         // triggers by calling back into here — carry the header along with the times.
-        hijriDate = hijriDates.hijriComponents(for: instant)
-        todaysEvents = hijriDates.islamicEvents(on: instant)
+        hijriDate = zone.map { hijriDates.hijriComponents(for: instant, in: $0) }
+            ?? hijriDates.hijriComponents(for: instant)
+        todaysEvents = zone.map { hijriDates.islamicEvents(on: instant, in: $0) }
+            ?? hijriDates.islamicEvents(on: instant)
 
         do {
-            let schedule = try useCase.schedule(for: coordinates, date: instant, config: config)
-            let upcoming = try useCase.upcomingPrayer(for: coordinates, at: instant, config: config)
+            let schedule = try schedule(at: instant, in: zone)
+            let upcoming = try upcomingPrayer(at: instant, in: zone)
 
             phase = .ready(
                 NextPrayerState(
@@ -474,9 +506,8 @@ final class HomeViewModel {
                     // `try?`, and deliberately so: the near end of the progress bar is the only
                     // thing here that can need a *second* day's times, and a bar that cannot be
                     // anchored is a bar drawn empty — not a card that fails to appear.
-                    previous: try? useCase.previousPrayer(
-                        for: coordinates, at: instant, config: config
-                    )
+                    previous: try? previousPrayer(at: instant, in: zone),
+                    timeZone: timeZone
                 )
             )
             countdown = max(0, upcoming.date.timeIntervalSince(instant))
@@ -487,6 +518,49 @@ final class HomeViewModel {
             phase = .unavailable
             countdown = 0
             tips.countingDownToTomorrow(false)
+        }
+    }
+
+    // `nil` is "no zone of its own": the zone-less calls, as before places had zones.
+
+    private func schedule(at instant: Date, in zone: TimeZone?) throws -> PrayerSchedule {
+        guard let zone else {
+            return try useCase.schedule(for: coordinates, date: instant, config: config)
+        }
+        return try useCase.schedule(for: coordinates, date: instant, config: config, in: zone)
+    }
+
+    private func upcomingPrayer(at instant: Date, in zone: TimeZone?) throws -> UpcomingPrayer {
+        guard let zone else {
+            return try useCase.upcomingPrayer(for: coordinates, at: instant, config: config)
+        }
+        return try useCase.upcomingPrayer(for: coordinates, at: instant, config: config, in: zone)
+    }
+
+    private func previousPrayer(at instant: Date, in zone: TimeZone?) throws -> PassedPrayer {
+        guard let zone else {
+            return try useCase.previousPrayer(for: coordinates, at: instant, config: config)
+        }
+        return try useCase.previousPrayer(for: coordinates, at: instant, config: config, in: zone)
+    }
+
+    /// A manual pick's zone, or `nil` for every place computed in the device's.
+    private static func placeTimeZone(of location: PrayerLocation) -> TimeZone? {
+        guard case .manual(let place) = location else { return nil }
+        return place.timeZone
+    }
+
+    private func captionName(for location: PrayerLocation, zone: TimeZone?, at instant: Date) -> String? {
+        guard let zone, case .manual(let place) = location,
+              zone.secondsFromGMT(for: instant) != calendar.timeZone.secondsFromGMT(for: instant) else {
+            return nil
+        }
+
+        if let name = place.name, !name.isEmpty { return name }
+
+        // "Africa/Cairo" → "Cairo", "America/Argentina/Buenos_Aires" → "Buenos Aires".
+        return zone.identifier.split(separator: "/").last.map {
+            $0.replacingOccurrences(of: "_", with: " ")
         }
     }
 
@@ -505,7 +579,10 @@ final class HomeViewModel {
         // the countdown was still running, which is the case a decrementing timer cannot see:
         // between Isha and Fajr the countdown is perfectly healthy and the six entries beneath it
         // belong to a day that ended hours ago.
-        guard remaining > 0, calendar.isDate(instant, inSameDayAs: state.schedule.day) else {
+        // The place's midnight, not the device's: a manual city's day ends on its own clock.
+        let dayCalendar = timeZone == calendar.timeZone ? calendar : .gregorian(in: timeZone)
+
+        guard remaining > 0, dayCalendar.isDate(instant, inSameDayAs: state.schedule.day) else {
             refresh()
             return
         }

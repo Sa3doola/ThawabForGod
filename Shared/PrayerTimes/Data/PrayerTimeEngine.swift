@@ -16,19 +16,14 @@ import Foundation
 /// angles, so it runs wherever the caller already is — no actor hop, no `await`.
 nonisolated struct PrayerTimeEngine: PrayerTimeCalculating {
 
-    /// Always Gregorian, with the user's time zone.
-    ///
-    /// Both halves matter. Adhan wants the *Gregorian* year/month/day of the local civil day,
-    /// so reading components through `Calendar.current` would hand it Hijri numbers on a
-    /// device set to the Islamic calendar. And the time zone decides which day a given
-    /// instant belongs to at all.
-    private let calendar: Calendar
+    /// The zone used when a caller names none.
+    private let timeZone: TimeZone
 
-    /// - Parameter timeZone: defaults to the device's, and tracks it if the user travels.
+    /// - Parameter timeZone: the zone for `schedule(for:date:config:)`. Defaults to the device's,
+    ///   and tracks it if the user travels. A caller computing for a place passes the place's
+    ///   zone per call instead.
     init(timeZone: TimeZone = .autoupdatingCurrent) {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        self.calendar = calendar
+        self.timeZone = timeZone
     }
 
     func schedule(
@@ -36,6 +31,21 @@ nonisolated struct PrayerTimeEngine: PrayerTimeCalculating {
         date: Date,
         config: CalculationConfig
     ) throws -> PrayerSchedule {
+        try schedule(for: coordinates, date: date, config: config, in: timeZone)
+    }
+
+    func schedule(
+        for coordinates: Coordinates,
+        date: Date,
+        config: CalculationConfig,
+        in timeZone: TimeZone
+    ) throws -> PrayerSchedule {
+        // Always Gregorian, in the zone of the place. Both halves matter. Adhan wants the
+        // *Gregorian* year/month/day of the local civil day, so reading components through
+        // `Calendar.current` would hand it Hijri numbers on a device set to the Islamic calendar.
+        // And the zone decides which day a given instant belongs to at all: 23:00 in London is
+        // already tomorrow in Cairo.
+        let calendar = Calendar.gregorian(in: timeZone)
         let components = calendar.dateComponents([.year, .month, .day], from: date)
 
         // Adhan's initializer is failable, and it means it: near the poles there are days

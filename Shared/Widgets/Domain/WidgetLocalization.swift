@@ -38,12 +38,14 @@ nonisolated struct WidgetLocalization: Sendable {
         String(localized: String.LocalizationValue(key.rawValue), bundle: .main)
     }
 
+    /// A prayer time on the place's clock — see `NextPrayerSnapshot.Style.timeZone`.
     func time(_ date: Date) -> String {
         times.timeString(
             from: date,
             language: style.language,
             system: style.numberSystem,
-            clock: style.clockFormat
+            clock: style.clockFormat,
+            timeZone: style.timeZone
         )
     }
 

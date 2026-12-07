@@ -757,12 +757,20 @@ final class AppContainer {
                 refresher: prayerTimesRefresher
             ),
             todaysSchedule: { draft in
-                // The draft's place, not the stored one, so picking a city previews that city.
-                let coordinates: Coordinates = switch draft.location {
-                case .manual(let place): place.coordinates
-                case .automatic: store.prayerPlace?.coordinates ?? fallback
+                // The draft's place, not the stored one, so picking a city previews that city,
+                // and on that city's day (PLAN D6).
+                switch draft.location {
+                case .manual(let place):
+                    return try? schedule.schedule(
+                        for: place.coordinates,
+                        date: clock.now,
+                        config: draft.calculation,
+                        in: place.timeZone ?? .autoupdatingCurrent
+                    )
+                case .automatic:
+                    let coordinates = store.prayerPlace?.coordinates ?? fallback
+                    return try? schedule.schedule(for: coordinates, date: clock.now, config: draft.calculation)
                 }
-                return try? schedule.schedule(for: coordinates, date: clock.now, config: draft.calculation)
             }
         )
     }

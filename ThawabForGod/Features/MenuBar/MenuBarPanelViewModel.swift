@@ -200,6 +200,9 @@ final class MenuBarPanelViewModel {
         return day.upcoming
     }
 
+    /// Whose clock `times` are read on: the place's, the same one the widget uses (PLAN D6).
+    var timeZone: TimeZone { snapshot.style.timeZone }
+
     /// What the panel says when there is no schedule to show, or `nil` when there is one.
     var noticeKey: L10nKey? {
         switch snapshot.content {

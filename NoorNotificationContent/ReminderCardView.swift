@@ -104,7 +104,7 @@ struct ReminderCardView: View {
     private var message: String { model.presentation?.body ?? model.body }
 
     private var time: String? {
-        model.presentation.map { style.time($0.date) }
+        model.presentation.map { style.time($0.date, in: $0.timeZone) }
     }
 
     /// Inverted, because the ramp is what is behind it — see `Theme.onDayRamp`. Without a payload
@@ -143,8 +143,18 @@ private struct ReminderCardStyle {
 
     var isRightToLeft: Bool { language.isRightToLeft }
 
-    func time(_ date: Date) -> String {
-        times.timeString(from: date, language: language, system: numberSystem, clock: clockFormat)
+    /// On the place's clock when the payload names one, the device's otherwise.
+    func time(_ date: Date, in timeZone: TimeZone?) -> String {
+        guard let timeZone else {
+            return times.timeString(from: date, language: language, system: numberSystem, clock: clockFormat)
+        }
+        return times.timeString(
+            from: date,
+            language: language,
+            system: numberSystem,
+            clock: clockFormat,
+            timeZone: timeZone
+        )
     }
 }
 

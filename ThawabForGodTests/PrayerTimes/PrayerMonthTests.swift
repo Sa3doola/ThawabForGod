@@ -459,7 +459,8 @@ nonisolated private struct MonthStubRepository: PrayerTimeRepositoring {
     func schedule(
         for coordinates: Coordinates,
         date: Date,
-        config: CalculationConfig
+        config: CalculationConfig,
+        in timeZone: TimeZone
     ) throws -> PrayerSchedule {
         if uncomputable.contains(date) {
             throw PrayerTimeError.notComputable(date)

@@ -66,7 +66,8 @@ nonisolated struct StubPrayerTimeRepository: PrayerTimeRepositoring {
     func schedule(
         for coordinates: Coordinates,
         date: Date,
-        config: CalculationConfig
+        config: CalculationConfig,
+        in timeZone: TimeZone
     ) throws -> PrayerSchedule {
         if let failure {
             throw failure
@@ -93,6 +94,7 @@ nonisolated final class RecordingPrayerTimeRepository: PrayerTimeRepositoring, @
     private let schedules: [Date: PrayerSchedule]
     private var configs: [CalculationConfig] = []
     private var coordinatesLog: [Coordinates] = []
+    private var timeZonesLog: [TimeZone] = []
 
     init(schedules: [Date: PrayerSchedule]) {
         self.schedules = schedules
@@ -109,14 +111,21 @@ nonisolated final class RecordingPrayerTimeRepository: PrayerTimeRepositoring, @
         lock.withLock { coordinatesLog }
     }
 
+    /// Every zone asked for, in order: which civil day each request meant.
+    var requestedTimeZones: [TimeZone] {
+        lock.withLock { timeZonesLog }
+    }
+
     func schedule(
         for coordinates: Coordinates,
         date: Date,
-        config: CalculationConfig
+        config: CalculationConfig,
+        in timeZone: TimeZone
     ) throws -> PrayerSchedule {
         lock.withLock {
             configs.append(config)
             coordinatesLog.append(coordinates)
+            timeZonesLog.append(timeZone)
         }
 
         guard let schedule = schedules[PrayerTimeFixtures.calendar.startOfDay(for: date)] else {

@@ -46,6 +46,28 @@ nonisolated struct HijriDateService: HijriDateServicing {
     }
 
     func hijriComponents(for date: Date) -> HijriDate {
+        hijriComponents(for: date, calendar: calendar)
+    }
+
+    func hijriComponents(for date: Date, in timeZone: TimeZone) -> HijriDate {
+        var calendar = calendar
+        calendar.timeZone = timeZone
+        return hijriComponents(for: date, calendar: calendar)
+    }
+
+    func islamicEvents(on date: Date) -> [IslamicEvent] {
+        eventsFalling(on: hijriComponents(for: date))
+    }
+
+    func islamicEvents(on date: Date, in timeZone: TimeZone) -> [IslamicEvent] {
+        eventsFalling(on: hijriComponents(for: date, in: timeZone))
+    }
+
+    private func eventsFalling(on hijri: HijriDate) -> [IslamicEvent] {
+        events.filter { $0.month == hijri.month && $0.day == hijri.day }
+    }
+
+    private func hijriComponents(for date: Date, calendar: Calendar) -> HijriDate {
         let shifted = calendar.date(byAdding: .day, value: HijriDayOffset.clamp(dayOffset()), to: date) ?? date
         let components = calendar.dateComponents([.day, .month, .year], from: shifted)
 
@@ -61,11 +83,6 @@ nonisolated struct HijriDateService: HijriDateServicing {
         }
 
         return HijriDate(day: day, month: month, year: year)
-    }
-
-    func islamicEvents(on date: Date) -> [IslamicEvent] {
-        let hijri = hijriComponents(for: date)
-        return events.filter { $0.month == hijri.month && $0.day == hijri.day }
     }
 }
 

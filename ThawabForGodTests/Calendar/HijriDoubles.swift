@@ -15,11 +15,11 @@ nonisolated struct StubHijriDateService: HijriDateServicing {
     var hijriDate = HijriDate(day: 1, month: .muharram, year: 1447)
     var events: [IslamicEvent] = []
 
-    func hijriComponents(for date: Date) -> HijriDate {
+    func hijriComponents(for date: Date, in timeZone: TimeZone) -> HijriDate {
         hijriDate
     }
 
-    func islamicEvents(on date: Date) -> [IslamicEvent] {
+    func islamicEvents(on date: Date, in timeZone: TimeZone) -> [IslamicEvent] {
         events
     }
 }

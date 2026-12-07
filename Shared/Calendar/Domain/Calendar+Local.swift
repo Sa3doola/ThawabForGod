@@ -15,8 +15,14 @@ nonisolated extension Calendar {
     ///
     /// `autoupdatingCurrent` for the zone, so a device that crosses one follows it.
     static var gregorianLocal: Calendar {
+        gregorian(in: .autoupdatingCurrent)
+    }
+
+    /// The same calendar in a given zone: the place's, when prayer times are computed for a city
+    /// whose civil day is not the device's (PLAN D6).
+    static func gregorian(in timeZone: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
+        calendar.timeZone = timeZone
         return calendar
     }
 }

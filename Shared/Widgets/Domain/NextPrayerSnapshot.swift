@@ -67,16 +67,23 @@ nonisolated struct NextPrayerSnapshot: Equatable, Sendable {
         let accent: AccentPalette
         let language: AppLanguage
 
+        /// Whose clock the prayer times are read on: the place's (PLAN D6). The device's for an
+        /// automatic place, so a widget on a phone that never picked a city is unchanged; a
+        /// city's own for a manual pick, so the widget shows the same `4:55 PM` as Home.
+        let timeZone: TimeZone
+
         init(
             numberSystem: NumberSystem,
             clockFormat: ClockFormat,
             accent: AccentPalette,
-            language: AppLanguage
+            language: AppLanguage,
+            timeZone: TimeZone = .autoupdatingCurrent
         ) {
             self.numberSystem = numberSystem
             self.clockFormat = clockFormat
             self.accent = accent
             self.language = language
+            self.timeZone = timeZone
         }
     }
 }

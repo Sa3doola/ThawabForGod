@@ -75,7 +75,8 @@ struct DayPrayerRow: View {
                 time: time,
                 isUpcoming: state.isUpcoming(time.prayer),
                 isCurrent: state.isCurrent(time.prayer),
-                hasPassed: state.hasPassed(time.prayer)
+                hasPassed: state.hasPassed(time.prayer),
+                timeZone: state.timeZone
             )
             .frame(maxWidth: .infinity)
         }
@@ -88,6 +89,8 @@ private struct DayPrayerEntry: View {
     let isUpcoming: Bool
     let isCurrent: Bool
     let hasPassed: Bool
+    /// The place's clock, which the time is read on.
+    let timeZone: TimeZone
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
@@ -102,7 +105,7 @@ private struct DayPrayerEntry: View {
                 .appFont(.caption, weight: isUpcoming ? .semibold : .regular)
                 .foregroundStyle(tint)
 
-            Text(l10n.timeString(time.date))
+            Text(l10n.timeString(time.date, in: timeZone))
                 .appFont(.caption)
                 .foregroundStyle(theme.textSecondary)
                 .monospacedDigit()

@@ -32,16 +32,22 @@ nonisolated struct NextPrayerState: Equatable, Sendable {
     /// thing that can fail than the card itself needs.
     let previous: PassedPrayer?
 
+    /// Whose clock the times are read on: the place's (PLAN D6), the device's for an automatic
+    /// place. Carried with the times so a view that draws one cannot draw it on the wrong clock.
+    let timeZone: TimeZone
+
     init(
         schedule: PrayerSchedule,
         currentPrayer: Prayer?,
         upcoming: UpcomingPrayer,
-        previous: PassedPrayer?
+        previous: PassedPrayer?,
+        timeZone: TimeZone = .autoupdatingCurrent
     ) {
         self.schedule = schedule
         self.currentPrayer = currentPrayer
         self.upcoming = upcoming
         self.previous = previous
+        self.timeZone = timeZone
     }
 
     // MARK: The day's entries

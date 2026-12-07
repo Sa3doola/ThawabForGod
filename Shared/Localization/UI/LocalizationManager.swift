@@ -128,9 +128,30 @@ final class LocalizationManager {
         )
     }
 
+    /// The same clock time on `timeZone`'s clock: a place's, when it is not the device's.
+    func timeString(_ date: Date, in timeZone: TimeZone) -> String {
+        timeFormatting.timeString(
+            from: date,
+            language: language,
+            system: numberSystem,
+            clock: clockFormat,
+            timeZone: timeZone
+        )
+    }
+
     /// A Gregorian calendar date in the user's language and digits.
     func dateString(_ date: Date) -> String {
         timeFormatting.dateString(from: date, language: language, system: numberSystem)
+    }
+
+    /// The civil day `date` falls in in `timeZone`, as a Gregorian date.
+    func dateString(_ date: Date, in timeZone: TimeZone) -> String {
+        timeFormatting.dateString(
+            from: date,
+            language: language,
+            system: numberSystem,
+            timeZone: timeZone
+        )
     }
 
     /// The same date abbreviated and without the year — `2 Sep`.

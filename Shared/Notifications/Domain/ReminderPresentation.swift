@@ -61,10 +61,22 @@ nonisolated struct ReminderPresentation: Equatable, Sendable {
     /// The localized sentence, as scheduled.
     let body: String
 
-    init(subject: Subject, date: Date, body: String) {
+    /// A manual place's zone, so the card states the time on the same clock as the banner and
+    /// Home (PLAN D6). `nil` for an automatic place, and for any payload written before places
+    /// had zones: the device's clock, which is what both meant.
+    let timeZoneIdentifier: String?
+
+    init(subject: Subject, date: Date, body: String, timeZoneIdentifier: String? = nil) {
         self.subject = subject
         self.date = date
         self.body = body
+        self.timeZoneIdentifier = timeZoneIdentifier
+    }
+
+    /// The zone to read `date` on, or `nil` for the device's. An identifier this system no longer
+    /// knows is the device's too: a wrong clock is worse than the reader's own.
+    var timeZone: TimeZone? {
+        timeZoneIdentifier.flatMap(TimeZone.init(identifier:))
     }
 
     var category: ReminderCategory {
@@ -80,6 +92,7 @@ nonisolated struct ReminderPresentation: Equatable, Sendable {
         static let prayer = "noor.reminder.prayer"
         static let date = "noor.reminder.date"
         static let body = "noor.reminder.body"
+        static let timeZone = "noor.reminder.timeZone"
     }
 
     /// Plist types only — `String` and `Date`. `UNMutableNotificationContent.userInfo` is
@@ -90,6 +103,10 @@ nonisolated struct ReminderPresentation: Equatable, Sendable {
             Key.date: date,
             Key.body: body
         ]
+
+        if let timeZoneIdentifier {
+            info[Key.timeZone] = timeZoneIdentifier
+        }
 
         switch subject {
         case .prayer(let prayer):
@@ -126,5 +143,7 @@ nonisolated struct ReminderPresentation: Equatable, Sendable {
 
         self.date = date
         self.body = body
+        // Optional and additive: a payload without it was written for the device's clock.
+        self.timeZoneIdentifier = userInfo[Key.timeZone] as? String
     }
 }

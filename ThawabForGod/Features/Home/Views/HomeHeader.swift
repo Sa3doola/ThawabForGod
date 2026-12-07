@@ -28,7 +28,7 @@ struct HomeHeader: View {
                 .appFont(.title2, weight: .bold)
                 .foregroundStyle(theme.textPrimary)
 
-            DateLine(date: viewModel.currentDate, hijri: viewModel.hijriDate)
+            DateLine(date: viewModel.currentDate, timeZone: viewModel.timeZone, hijri: viewModel.hijriDate)
                 .popoverTip(hijriDateTip)
 
             ForEach(viewModel.todaysEvents) { event in
@@ -51,6 +51,8 @@ struct HomeHeader: View {
 /// Both calendars on one line.
 private struct DateLine: View {
     let date: Date
+    /// The place's, so the Gregorian date is the same civil day as the Hijri one beside it.
+    let timeZone: TimeZone
     let hijri: HijriDate
 
     @Environment(LocalizationManager.self) private var l10n
@@ -67,7 +69,7 @@ private struct DateLine: View {
     }
 
     private var text: String {
-        "\(l10n.dateString(date)) · \(HijriDateLabel.text(for: hijri, l10n: l10n))"
+        "\(l10n.dateString(date, in: timeZone)) · \(HijriDateLabel.text(for: hijri, l10n: l10n))"
     }
 }
 

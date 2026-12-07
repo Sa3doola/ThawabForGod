@@ -15,20 +15,32 @@ nonisolated struct GetPrayerScheduleUseCase: Sendable {
     private let repository: any PrayerTimeRepositoring
     private let calendar: Calendar
 
-    /// - Parameter calendar: used only to step from one day to the next. Injected so tests
-    ///   can pin a time zone rather than inherit the machine's.
+    /// - Parameter calendar: used only to step from one day to the next when no zone is named.
+    ///   Injected so tests can pin a time zone rather than inherit the machine's. A caller
+    ///   computing for a place passes the place's zone per call instead.
     init(repository: any PrayerTimeRepositoring, calendar: Calendar = .autoupdatingCurrent) {
         self.repository = repository
         self.calendar = calendar
     }
 
-    /// The times for the civil day `date` falls in.
+    /// The times for the civil day `date` falls in, as the repository counts days (the device's
+    /// zone in the app).
     func schedule(
         for coordinates: Coordinates,
         date: Date,
         config: CalculationConfig
     ) throws -> PrayerSchedule {
-        try repository.schedule(for: coordinates, date: date, config: config)
+        try day(for: coordinates, date: date, config: config, in: nil)
+    }
+
+    /// The times for the civil day `date` falls in **in `timeZone`**, the place's zone (PLAN D6).
+    func schedule(
+        for coordinates: Coordinates,
+        date: Date,
+        config: CalculationConfig,
+        in timeZone: TimeZone
+    ) throws -> PrayerSchedule {
+        try day(for: coordinates, date: date, config: config, in: timeZone)
     }
 
     /// The next marker after `now`, rolling into the following day's Fajr once Isha has passed.
@@ -40,23 +52,17 @@ nonisolated struct GetPrayerScheduleUseCase: Sendable {
         at now: Date,
         config: CalculationConfig
     ) throws -> UpcomingPrayer {
-        let today = try schedule(for: coordinates, date: now, config: config)
+        try upcoming(for: coordinates, at: now, config: config, in: nil)
+    }
 
-        if let next = today.nextPrayer(at: now) {
-            return UpcomingPrayer(time: next, isTomorrow: false)
-        }
-
-        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) else {
-            throw PrayerTimeError.invalidDate(now)
-        }
-
-        let tomorrowsTimes = try schedule(for: coordinates, date: tomorrow, config: config)
-
-        guard let fajr = tomorrowsTimes.time(for: .fajr) else {
-            throw PrayerTimeError.notComputable(tomorrow)
-        }
-
-        return UpcomingPrayer(time: PrayerTime(prayer: .fajr, date: fajr), isTomorrow: true)
+    /// The same, with "today" and "tomorrow" counted in `timeZone`: the place's days.
+    func upcomingPrayer(
+        for coordinates: Coordinates,
+        at now: Date,
+        config: CalculationConfig,
+        in timeZone: TimeZone
+    ) throws -> UpcomingPrayer {
+        try upcoming(for: coordinates, at: now, config: config, in: timeZone)
     }
 
     /// The last marker at or before `now`, reaching back into the previous day's Isha in the
@@ -71,17 +77,82 @@ nonisolated struct GetPrayerScheduleUseCase: Sendable {
         at now: Date,
         config: CalculationConfig
     ) throws -> PassedPrayer {
-        let today = try schedule(for: coordinates, date: now, config: config)
+        try previous(for: coordinates, at: now, config: config, in: nil)
+    }
+
+    /// The same, with "today" and "yesterday" counted in `timeZone`: the place's days.
+    func previousPrayer(
+        for coordinates: Coordinates,
+        at now: Date,
+        config: CalculationConfig,
+        in timeZone: TimeZone
+    ) throws -> PassedPrayer {
+        try previous(for: coordinates, at: now, config: config, in: timeZone)
+    }
+
+    // MARK: One implementation for both
+
+    // `nil` is "no zone named": the repository's own day and the injected calendar, exactly what
+    // every caller got before a place had a zone. A zone is the place's, for both.
+
+    private func day(
+        for coordinates: Coordinates,
+        date: Date,
+        config: CalculationConfig,
+        in timeZone: TimeZone?
+    ) throws -> PrayerSchedule {
+        guard let timeZone else {
+            return try repository.schedule(for: coordinates, date: date, config: config)
+        }
+        return try repository.schedule(for: coordinates, date: date, config: config, in: timeZone)
+    }
+
+    private func stepper(in timeZone: TimeZone?) -> Calendar {
+        timeZone.map(Calendar.gregorian(in:)) ?? calendar
+    }
+
+    private func upcoming(
+        for coordinates: Coordinates,
+        at now: Date,
+        config: CalculationConfig,
+        in timeZone: TimeZone?
+    ) throws -> UpcomingPrayer {
+        let today = try day(for: coordinates, date: now, config: config, in: timeZone)
+
+        if let next = today.nextPrayer(at: now) {
+            return UpcomingPrayer(time: next, isTomorrow: false)
+        }
+
+        guard let tomorrow = stepper(in: timeZone).date(byAdding: .day, value: 1, to: now) else {
+            throw PrayerTimeError.invalidDate(now)
+        }
+
+        let tomorrowsTimes = try day(for: coordinates, date: tomorrow, config: config, in: timeZone)
+
+        guard let fajr = tomorrowsTimes.time(for: .fajr) else {
+            throw PrayerTimeError.notComputable(tomorrow)
+        }
+
+        return UpcomingPrayer(time: PrayerTime(prayer: .fajr, date: fajr), isTomorrow: true)
+    }
+
+    private func previous(
+        for coordinates: Coordinates,
+        at now: Date,
+        config: CalculationConfig,
+        in timeZone: TimeZone?
+    ) throws -> PassedPrayer {
+        let today = try day(for: coordinates, date: now, config: config, in: timeZone)
 
         if let previous = today.previousPrayer(at: now) {
             return PassedPrayer(time: previous, isYesterday: false)
         }
 
-        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now) else {
+        guard let yesterday = stepper(in: timeZone).date(byAdding: .day, value: -1, to: now) else {
             throw PrayerTimeError.invalidDate(now)
         }
 
-        let yesterdaysTimes = try schedule(for: coordinates, date: yesterday, config: config)
+        let yesterdaysTimes = try day(for: coordinates, date: yesterday, config: config, in: timeZone)
 
         guard let isha = yesterdaysTimes.time(for: .isha) else {
             throw PrayerTimeError.notComputable(yesterday)
