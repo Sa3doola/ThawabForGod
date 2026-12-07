@@ -31,7 +31,14 @@ struct OfflineCityList: View {
                     }
                 }
 
-                if viewModel.authorization == .notDetermined {
+                if viewModel.authorization == .authorized {
+                    Button {
+                        viewModel.useCurrentLocation()
+                    } label: {
+                        Label(l10n.string(.useCurrentLocation), systemImage: "location.fill")
+                    }
+                    .disabled(viewModel.location == .automatic)
+                } else if viewModel.authorization == .notDetermined {
                     Button {
                         Task { await viewModel.requestAuthorization() }
                     } label: {

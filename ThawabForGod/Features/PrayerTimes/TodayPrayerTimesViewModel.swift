@@ -23,6 +23,8 @@ final class TodayPrayerTimesViewModel {
     private(set) var timeZone: TimeZone
     private(set) var placeName: String?
     private(set) var now: Date
+    /// The current night before Fajr, then the displayed day's coming night.
+    private(set) var night: NightTimes?
     var explaining: Prayer?
 
     /// Read through Home's observable state by the view, so a live fix can reload Today at once.
@@ -110,6 +112,11 @@ final class TodayPrayerTimesViewModel {
             load()
             return
         }
+        if case .ready(let schedule) = phase, let fajr = schedule.time(for: .fajr),
+           (now < fajr) != (instant < fajr) {
+            load()
+            return
+        }
         now = instant
     }
 
@@ -124,14 +131,28 @@ final class TodayPrayerTimesViewModel {
         timeZone = currentPlace.timeZone
         placeName = currentPlace.name
         do {
-            phase = .ready(try useCase.schedule(
+            let schedule = try useCase.schedule(
                 for: currentPlace.coordinates,
                 date: today,
                 config: calculation.config,
                 in: currentPlace.timeZone
-            ))
+            )
+            if let fajr = schedule.time(for: .fajr), instant < fajr,
+               let previousDay = Calendar.gregorian(in: currentPlace.timeZone)
+                .date(byAdding: .day, value: -1, to: today) {
+                night = (try? useCase.schedule(
+                    for: currentPlace.coordinates,
+                    date: previousDay,
+                    config: calculation.config,
+                    in: currentPlace.timeZone
+                ))?.night
+            } else {
+                night = schedule.night
+            }
+            phase = .ready(schedule)
         } catch {
             phase = .unavailable
+            night = nil
         }
     }
 }

@@ -259,6 +259,17 @@ struct LocationPickerViewModelTests {
         #expect(harness.store.writes.isEmpty)
     }
 
+    @Test func authorizedOfflineListCanReturnToAutomatic() throws {
+        let harness = makeHarness(authorization: .authorized, isOnline: false)
+        harness.viewModel.select(try cairo)
+        #expect(harness.viewModel.mode == .list)
+
+        harness.viewModel.useCurrentLocation()
+
+        #expect(harness.settings.draft.location == .automatic)
+        #expect(harness.store.writes.isEmpty)
+    }
+
     /// Not drafted: the prompt is system state (§3.2).
     @Test func askingForAccessGoesStraightToTheSystem() async {
         let harness = makeHarness(authorization: .notDetermined, isOnline: true)

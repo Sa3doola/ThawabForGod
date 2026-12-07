@@ -224,6 +224,62 @@ struct PrayerSettingsViewModelTests {
         #expect(harness.log.entries.isEmpty)
     }
 
+    @Test func requestDoneWithNoChangesStartsNoRefresh() {
+        let harness = makeHarness()
+
+        let refresh = harness.viewModel.requestDone()
+
+        #expect(refresh == nil)
+        #expect(harness.store.writes.isEmpty)
+        #expect(harness.log.entries.isEmpty)
+    }
+
+    @Test func requestDoneCommitsBeforeTheSheetCanDismiss() async {
+        let harness = makeHarness()
+        harness.viewModel.select(method: .karachi)
+
+        let refresh = harness.viewModel.requestDone()
+
+        #expect(harness.log.entries == ["save", "screens:karachi:5"])
+        #expect(harness.store.string(for: .calculationMethod) == PrayerCalculationMethod.karachi.rawValue)
+        #expect(!harness.viewModel.hasChanges)
+
+        harness.viewModel.dismiss()
+        await refresh?.value
+        #expect(harness.log.entries == ["save", "screens:karachi:5", "reminders", "widgets", "background"])
+    }
+
+    @Test func cancellingRestoreConfirmationLeavesTheDraftAndStoreAlone() {
+        let harness = makeHarness()
+        harness.viewModel.select(method: .karachi)
+        harness.viewModel.requestRestore()
+        #expect(harness.viewModel.isConfirmingRestore)
+
+        harness.viewModel.isConfirmingRestore = false
+
+        #expect(harness.viewModel.hasChanges)
+        #expect(harness.store.writes.isEmpty)
+        #expect(harness.log.entries.isEmpty)
+    }
+
+    @Test func confirmedRestoreCommitsBeforeRefresh() async {
+        let store = RecordingSettingsStore()
+        store.set(PrayerCalculationMethod.egyptian.rawValue, for: .calculationMethod)
+        let harness = makeHarness(store: store)
+        harness.viewModel.requestRestore()
+
+        let refresh = harness.viewModel.confirmRestore()
+
+        #expect(!harness.viewModel.isConfirmingRestore)
+        #expect(harness.log.entries.first == "reset")
+        #expect(harness.log.entries.count == 2)
+        #expect(harness.viewModel.draft.calculation.method == CalculationConfig.recommended().method)
+        #expect(store.string(for: .calculationMethod) == nil)
+
+        await refresh.value
+        #expect(Array(harness.log.entries.suffix(3)) == ["reminders", "widgets", "background"])
+    }
+
     /// Steps 1→6, once each, in order: save, (mirrors), screens, reminders, widgets, background.
     @Test func doneAppliesInOrderOnce() async {
         let harness = makeHarness()

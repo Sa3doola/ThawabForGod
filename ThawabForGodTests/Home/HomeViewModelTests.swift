@@ -18,6 +18,7 @@ struct HomeViewModelTests {
         days: [Date]? = nil,
         failure: PrayerTimeError? = nil,
         todaySchedule: PrayerSchedule? = nil,
+        schedules: [Date: PrayerSchedule]? = nil,
         prayerLocation: @escaping () -> PrayerLocation = { .automatic },
         hijriDates: any HijriDateServicing = StubHijriDateService(),
         calculation: CalculationSettings? = nil,
@@ -31,7 +32,7 @@ struct HomeViewModelTests {
         let repository: StubPrayerTimeRepository = if let failure {
             StubPrayerTimeRepository(failure: failure)
         } else {
-            StubPrayerTimeRepository(schedules: Dictionary(uniqueKeysWithValues:
+            StubPrayerTimeRepository(schedules: schedules ?? Dictionary(uniqueKeysWithValues:
                 (days ?? [today, tomorrow]).map { day in
                     (day, day == today ? todaySchedule ?? PrayerTimeFixtures.schedule(on: day)
                                        : PrayerTimeFixtures.schedule(on: day))
@@ -134,12 +135,58 @@ struct HomeViewModelTests {
     }
 
     @Test func aDayWithoutNightKeepsItsSixTimes() throws {
-        let (viewModel, _) = makeViewModel(at: PrayerTimeFixtures.instant(today, hour: 13))
+        let schedule = PrayerSchedule(
+            day: today,
+            times: PrayerTimeFixtures.schedule(on: today).times,
+            night: nil
+        )
+        let (viewModel, _) = makeViewModel(
+            at: PrayerTimeFixtures.instant(today, hour: 13),
+            todaySchedule: schedule
+        )
 
         viewModel.refresh()
 
         #expect(try ready(viewModel).schedule.times.count == 6)
         #expect(viewModel.night == nil)
+    }
+
+    @Test func beforeFajrTheCardShowsThePreviousDaysNight() throws {
+        let yesterday = PrayerTimeFixtures.day(2026, 6, 14)
+        let previousNight = NightTimes(
+            middleOfNight: PrayerTimeFixtures.instant(today, hour: 0, minute: 30),
+            lastThirdOfNight: PrayerTimeFixtures.instant(today, hour: 2)
+        )
+        let comingNight = NightTimes(
+            middleOfNight: PrayerTimeFixtures.instant(today, hour: 24),
+            lastThirdOfNight: PrayerTimeFixtures.instant(today, hour: 26)
+        )
+        let yesterdaySchedule = PrayerSchedule(
+            day: yesterday,
+            times: PrayerTimeFixtures.schedule(on: yesterday).times,
+            night: previousNight
+        )
+        let todaySchedule = PrayerSchedule(
+            day: today,
+            times: PrayerTimeFixtures.schedule(on: today).times,
+            night: comingNight
+        )
+        let (viewModel, clock) = makeViewModel(
+            at: PrayerTimeFixtures.instant(today, hour: 2),
+            schedules: [
+                yesterday: yesterdaySchedule,
+                today: todaySchedule,
+                tomorrow: PrayerTimeFixtures.schedule(on: tomorrow)
+            ]
+        )
+
+        viewModel.refresh()
+        #expect(try ready(viewModel).schedule == todaySchedule)
+        #expect(viewModel.night == previousNight)
+
+        clock.move(to: PrayerTimeFixtures.instant(today, hour: 5))
+        viewModel.tick()
+        #expect(viewModel.night == comingNight)
     }
 
     // MARK: Ticking
@@ -544,6 +591,30 @@ struct HomeViewModelTests {
         viewModel.reload(coordinates: city.coordinates)
 
         #expect(viewModel.placeName == "Cairo")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func anUnnamedManualPickUsesReverseGeocoding() async {
+        let city = ManualPlace(
+            coordinates: Coordinates(latitude: 30.0626, longitude: 31.2497),
+            name: nil,
+            timeZoneID: "Africa/Cairo"
+        )
+        let places = StubPlaceNameResolver(name: "Cairo")
+        let (viewModel, _) = makeViewModel(
+            at: PrayerTimeFixtures.instant(today, hour: 13),
+            prayerLocation: { .manual(city) },
+            placeNames: places,
+            reachability: StubReachability(isOnline: true)
+        )
+
+        let task = Task { await viewModel.start() }
+        while viewModel.placeName == nil { await Task.yield() }
+        task.cancel()
+        await task.value
+
+        #expect(viewModel.placeName == "Cairo")
+        #expect(places.askCount == 1)
     }
 
     /// The card is complete before the name arrives and complete again after it — the coordinates

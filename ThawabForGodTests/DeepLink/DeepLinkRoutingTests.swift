@@ -86,6 +86,16 @@ struct DeepLinkRoutingTests {
         #expect(container.homeCoordinator.path == NavigationPath([HomeCoordinator.Destination.todayPrayerTimes]))
     }
 
+    @Test func aDeepLinkClosesAnOpenPrayerSettingsSheet() throws {
+        let container = try makeContainer()
+
+        for link in [DeepLink.prayerTimes, .quran, .home] {
+            container.homeCoordinator.isShowingPrayerSettings = true
+            container.open(link)
+            #expect(!container.homeCoordinator.isShowingPrayerSettings)
+        }
+    }
+
     /// **Both periods open the same chapter**, and that is the corpus telling the truth rather
     /// than the link being sloppy. Hisn al-Muslim has one chapter for both times of day; the link
     /// keeps two cases because it is a promise iOS caches across builds, and this is the one place

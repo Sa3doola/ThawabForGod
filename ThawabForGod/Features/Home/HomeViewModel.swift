@@ -151,12 +151,9 @@ final class HomeViewModel {
     /// identifier for a map pick that resolved no name.
     private(set) var placeTimeCaptionName: String?
 
-    /// The divisions of the displayed day's night, when the next dawn could be calculated.
+    /// The current night's divisions before Fajr, then the displayed day's coming night.
     /// A missing night leaves the six prayer times intact; an unavailable day has neither.
-    var night: NightTimes? {
-        guard case .ready(let state) = phase else { return nil }
-        return state.schedule.night
-    }
+    private(set) var night: NightTimes?
 
     /// How the times are being calculated right now.
     ///
@@ -503,6 +500,13 @@ final class HomeViewModel {
             let schedule = try schedule(at: instant, in: zone)
             let upcoming = try upcomingPrayer(at: instant, in: zone)
 
+            if let fajr = schedule.time(for: .fajr), instant < fajr,
+               let previousDay = Calendar.gregorian(in: timeZone).date(byAdding: .day, value: -1, to: schedule.day) {
+                night = (try? self.schedule(at: previousDay, in: zone))?.night
+            } else {
+                night = schedule.night
+            }
+
             phase = .ready(
                 NextPrayerState(
                     schedule: schedule,
@@ -521,6 +525,7 @@ final class HomeViewModel {
             tips.countingDownToTomorrow(upcoming.isTomorrow)
         } catch {
             phase = .unavailable
+            night = nil
             countdown = 0
             tips.countingDownToTomorrow(false)
         }

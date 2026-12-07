@@ -19,6 +19,7 @@ extension AppContainer {
     /// about selecting the tab before driving its coordinator. The five that do not are the five
     /// `AppRoute` has no case for, because nothing *inside* the app ever needed to ask for them.
     func open(_ link: DeepLink) {
+        homeCoordinator.isShowingPrayerSettings = false
         switch link {
         case .home:
             // Deliberately no `popToRoot()`. A tab is a place the reader returns to and expects

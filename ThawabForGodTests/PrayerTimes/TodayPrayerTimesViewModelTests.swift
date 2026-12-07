@@ -44,10 +44,15 @@ struct TodayPrayerTimesViewModelTests {
         #expect(viewModel.day == today)
         #expect(viewModel.phase == .ready(schedule))
         #expect(viewModel.upcomingPrayer == .asr)
+        #expect(viewModel.night == night)
     }
 
     @Test func dayWithoutNightKeepsItsSixTimes() {
-        let schedule = PrayerTimeFixtures.schedule(on: today)
+        let schedule = PrayerSchedule(
+            day: today,
+            times: PrayerTimeFixtures.schedule(on: today).times,
+            night: nil
+        )
         let viewModel = makeViewModel(schedule: schedule)
 
         viewModel.load()
@@ -58,6 +63,42 @@ struct TodayPrayerTimesViewModelTests {
         }
         #expect(loaded.times.count == 6)
         #expect(loaded.night == nil)
+        #expect(viewModel.night == nil)
+    }
+
+    @Test func atTwoAMTodayShowsThePreviousDaysNight() {
+        let yesterday = PrayerTimeFixtures.day(2026, 6, 14)
+        let previousNight = NightTimes(
+            middleOfNight: PrayerTimeFixtures.instant(today, hour: 0, minute: 30),
+            lastThirdOfNight: PrayerTimeFixtures.instant(today, hour: 2)
+        )
+        let comingNight = NightTimes(
+            middleOfNight: PrayerTimeFixtures.instant(today, hour: 24),
+            lastThirdOfNight: PrayerTimeFixtures.instant(today, hour: 26)
+        )
+        let yesterdaySchedule = PrayerSchedule(
+            day: yesterday,
+            times: PrayerTimeFixtures.schedule(on: yesterday).times,
+            night: previousNight
+        )
+        let todaySchedule = PrayerSchedule(
+            day: today,
+            times: PrayerTimeFixtures.schedule(on: today).times,
+            night: comingNight
+        )
+        let clock = TestClock(PrayerTimeFixtures.instant(today, hour: 2))
+        let viewModel = makeViewModel(
+            clock: clock,
+            schedules: [yesterday: yesterdaySchedule, today: todaySchedule]
+        )
+
+        viewModel.load()
+        #expect(viewModel.phase == .ready(todaySchedule))
+        #expect(viewModel.night == previousNight)
+
+        clock.move(to: PrayerTimeFixtures.instant(today, hour: 5))
+        viewModel.tick()
+        #expect(viewModel.night == comingNight)
     }
 
     @Test func uncomputableDayIsUnavailable() {

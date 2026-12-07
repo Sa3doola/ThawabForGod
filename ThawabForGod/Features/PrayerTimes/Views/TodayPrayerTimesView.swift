@@ -86,7 +86,7 @@ struct TodayPrayerTimesView: View {
                 }
             }
 
-            if let night = schedule.night {
+            if let night = viewModel.night {
                 Section(l10n.string(.nightSectionTitle)) {
                     nightRow(.middleOfNightLabel, night.middleOfNight)
                     nightRow(.lastThirdOfNightLabel, night.lastThirdOfNight)

@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import TipKit // `.popoverTip(_:)`; MEMBER_IMPORT_VISIBILITY means it is not re-exported
 
 /// Home's headline, and the one section that can never be hidden: which prayer is next, how long
 /// is left, and the whole day underneath.
@@ -67,9 +68,8 @@ struct NextPrayerCard: View {
             }
         }
         .padding(.top, AppSpacing.xl)
-        // Less than the top, because the strip brings its own: `DayPrayerEntry` pads itself
-        // vertically, so the card's full margin here would read as a band of nothing above the
-        // rail.
+        // Less than the top: day entries and the optional night strip each have their own
+        // vertical inset, so a full card margin would leave an empty band at the bottom.
         .padding(.bottom, AppSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { DayRampSurface(viewModel: viewModel, state: state) }
@@ -126,6 +126,7 @@ private struct NightTimesStrip: View {
             }
         }
         .padding(.horizontal, AppSpacing.xl)
+        .padding(.vertical, AppSpacing.sm)
     }
 
     @ViewBuilder
@@ -237,6 +238,10 @@ private struct NextPrayerHeadline: View {
             Text(HijriDateLabel.text(for: hijriDate, l10n: l10n))
                 .appFont(.footnote, weight: .medium)
                 .foregroundStyle(theme.textSecondary)
+                .popoverTip(HomeHijriDateTip(
+                    titleText: l10n.string(.tipHomeHijriTitle),
+                    messageText: l10n.string(.tipHomeHijriMessage)
+                ))
 
             if let placeName, !placeName.isEmpty {
                 Label {

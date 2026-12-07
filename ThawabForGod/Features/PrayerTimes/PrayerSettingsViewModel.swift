@@ -11,8 +11,7 @@ import Observation
 ///
 /// - **Done** writes the keys that changed and refreshes everything drawn from them. A sheet
 ///   closed with nothing changed writes nothing.
-/// - **Restore** removes every prayer-settings key (D1). The sheet confirms first; that dialog is
-///   the view's.
+/// - **Restore** removes every prayer-settings key (D1), after confirmation.
 /// - **Dismiss** (a swipe, Cancel) drops the draft. Nothing reaches the store until Done.
 ///
 /// Every edit goes to `draft` only. Permission prompts and "Open Settings" are not drafted: they
@@ -29,6 +28,9 @@ final class PrayerSettingsViewModel {
 
     /// Whether Done has anything to write.
     var hasChanges: Bool { draft != original }
+
+    /// The sheet binds its confirmation dialog to this state.
+    var isConfirmingRestore = false
 
     /// Today's times computed from the draft, for the sheet's preview row. `nil` where they cannot
     /// be computed (no position yet, or a polar day).
@@ -58,6 +60,7 @@ final class PrayerSettingsViewModel {
     func open() {
         original = repository.load()
         draft = original
+        isConfirmingRestore = false
     }
 
     // MARK: Edits (draft only)
@@ -91,8 +94,33 @@ final class PrayerSettingsViewModel {
 
     // MARK: The ways out
 
-    /// Writes the draft's changes and refreshes. The view dismisses as soon as this is called;
-    /// the write happens before the first suspension, so nothing reads the old values afterwards.
+    /// Commits before returning, then starts the slow reminder/widget refresh independently of
+    /// the sheet. `nil` means there was no edit and no refresh to do.
+    @discardableResult
+    func requestDone() -> Task<Void, Never>? {
+        guard hasChanges else { return nil }
+        let selected = draft
+        let previous = original
+        guard applier.commit(selected, from: previous) else { return nil }
+        original = selected
+        return Task { await applier.refresh() }
+    }
+
+    func requestRestore() {
+        isConfirmingRestore = true
+    }
+
+    /// Called only by the dialog's destructive action. A cancelled dialog changes nothing.
+    @discardableResult
+    func confirmRestore() -> Task<Void, Never> {
+        isConfirmingRestore = false
+        applier.commitRestore()
+        open()
+        return Task { await applier.refresh() }
+    }
+
+    /// Awaitable form for callers that need the refresh to finish, such as integration tests.
+    /// The sheet uses `requestDone()` to close as soon as the synchronous commit completes.
     func done() async {
         let draft = draft
         let original = original
@@ -111,5 +139,6 @@ final class PrayerSettingsViewModel {
     /// Drops the draft. Writes nothing.
     func dismiss() {
         draft = original
+        isConfirmingRestore = false
     }
 }

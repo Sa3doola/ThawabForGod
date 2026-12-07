@@ -31,7 +31,6 @@ struct PrayerSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var notificationAuthorization: NotificationAuthorization?
-    @State private var isConfirmingRestore = false
     @State private var isApplying = false
 
     var body: some View {
@@ -41,6 +40,7 @@ struct PrayerSettingsSheet: View {
                 calculationSection
                 adjustmentSection
                 notificationSection
+                restoreSection
             }
             .formStyle(.grouped)
             .navigationTitle(l10n.string(.prayerSettingsTitle))
@@ -56,7 +56,7 @@ struct PrayerSettingsSheet: View {
                     .disabled(isApplying)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(l10n.string(.doneAction)) { apply(restore: false) }
+                    Button(l10n.string(.doneAction)) { finishDone() }
                         .disabled(isApplying)
                 }
             }
@@ -72,11 +72,11 @@ struct PrayerSettingsSheet: View {
         }
         .confirmationDialog(
             l10n.string(.prayerSettingsRestoreConfirm),
-            isPresented: $isConfirmingRestore,
+            isPresented: $viewModel.isConfirmingRestore,
             titleVisibility: .visible
         ) {
             Button(l10n.string(.prayerSettingsRestore), role: .destructive) {
-                apply(restore: true)
+                finishRestore()
             }
         }
     }
@@ -91,7 +91,7 @@ struct PrayerSettingsSheet: View {
             NavigationLink {
                 LocationPickerView(viewModel: locationPicker)
             } label: {
-                LabeledContent(l10n.string(.prayerSettingsLocationSection)) {
+                LabeledContent(l10n.string(.prayerSettingsPlaceLabel)) {
                     Text(locationName)
                         .foregroundStyle(theme.textSecondary)
                 }
@@ -101,8 +101,8 @@ struct PrayerSettingsSheet: View {
 
     private var locationName: String {
         switch viewModel.draft.location {
-        case .automatic: l10n.string(.useCurrentLocation)
-        case .manual(let place): place.name ?? l10n.string(.pickOnMap)
+        case .automatic: l10n.string(.prayerSettingsCurrentLocation)
+        case .manual(let place): place.name ?? l10n.string(.prayerSettingsPinnedLocation)
         }
     }
 
@@ -122,12 +122,13 @@ struct PrayerSettingsSheet: View {
     }
 
     private var adjustmentSection: some View {
-        Section(l10n.string(.adjustmentsSection)) {
+        let schedule = viewModel.previewSchedule
+        return Section(l10n.string(.adjustmentsSection)) {
             ForEach(PrayerTimeAdjustments.adjustable) { prayer in
                 AdjustmentRow(
                     prayer: prayer,
                     minutes: adjustmentBinding(for: prayer),
-                    previewTime: viewModel.previewSchedule?.time(for: prayer),
+                    previewTime: schedule?.time(for: prayer),
                     timeZone: previewTimeZone
                 )
             }
@@ -168,6 +169,18 @@ struct PrayerSettingsSheet: View {
         }
     }
 
+    private var restoreSection: some View {
+        Section {
+            Button(role: .destructive) {
+                viewModel.requestRestore()
+            } label: {
+                Text(l10n.string(.prayerSettingsRestore))
+                    .foregroundStyle(theme.danger)
+            }
+            .disabled(isApplying)
+        }
+    }
+
     private var notificationSettingsURL: URL? {
         #if os(iOS)
         URL(string: UIApplication.openNotificationSettingsURLString)
@@ -203,21 +216,18 @@ struct PrayerSettingsSheet: View {
         notificationAuthorization = await notificationService.authorizationStatus()
     }
 
-    private func apply(restore: Bool) {
+    private func finishDone() {
         guard !isApplying else { return }
-        if !restore && !viewModel.hasChanges {
-            dismiss()
-            return
-        }
         isApplying = true
-        Task {
-            if restore {
-                await viewModel.restore()
-            } else {
-                await viewModel.done()
-            }
-            dismiss()
-        }
+        _ = viewModel.requestDone()
+        dismiss()
+    }
+
+    private func finishRestore() {
+        guard !isApplying else { return }
+        isApplying = true
+        _ = viewModel.confirmRestore()
+        dismiss()
     }
 }
 

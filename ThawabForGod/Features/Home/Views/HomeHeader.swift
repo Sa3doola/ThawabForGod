@@ -4,7 +4,6 @@
 //
 
 import SwiftUI
-import TipKit // `.popoverTip(_:)`; MEMBER_IMPORT_VISIBILITY means it is not re-exported
 
 /// Home's chrome: who is being greeted, what day it is, and anything the calendar marks on it.
 ///
@@ -12,10 +11,7 @@ import TipKit // `.popoverTip(_:)`; MEMBER_IMPORT_VISIBILITY means it is not re-
 /// screen's own frame and is neither. It sits outside the `LazyVStack`'s section loop for that
 /// reason rather than as an accident of layout.
 ///
-/// It shows both calendars side by side because the app has two and they disagree: the Hijri
-/// date is what the content is organised around, and the Gregorian one is what the reader's phone
-/// and diary say. Showing only the first makes the app hard to use; only the second makes it
-/// hard to trust.
+/// The Gregorian date orients the reader here; the Hijri date sits on the prayer card.
 struct HomeHeader: View {
     let viewModel: HomeViewModel
 
@@ -28,8 +24,7 @@ struct HomeHeader: View {
                 .appFont(.title2, weight: .bold)
                 .foregroundStyle(theme.textPrimary)
 
-            DateLine(date: viewModel.currentDate, timeZone: viewModel.timeZone, hijri: viewModel.hijriDate)
-                .popoverTip(hijriDateTip)
+            DateLine(date: viewModel.currentDate, timeZone: viewModel.timeZone)
 
             ForEach(viewModel.todaysEvents) { event in
                 IslamicEventBadge(event: event)
@@ -37,39 +32,21 @@ struct HomeHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    /// Rebuilt each redraw so the copy follows a language change; identity is the tip's fixed
-    /// `id`, so this never re-shows a dismissed tip.
-    private var hijriDateTip: HomeHijriDateTip {
-        HomeHijriDateTip(
-            titleText: l10n.string(.tipHomeHijriTitle),
-            messageText: l10n.string(.tipHomeHijriMessage)
-        )
-    }
 }
 
-/// Both calendars on one line.
+/// The place's Gregorian civil date.
 private struct DateLine: View {
     let date: Date
-    /// The place's, so the Gregorian date is the same civil day as the Hijri one beside it.
+    /// The place's, so the date agrees with the prayer schedule.
     let timeZone: TimeZone
-    let hijri: HijriDate
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(text)
+        Text(l10n.dateString(date, in: timeZone))
             .appFont(.callout, weight: .medium)
             .foregroundStyle(theme.textSecondary)
-            // One string rather than two `Text`s in a stack, for the reason `HijriDateLabel`
-            // gives: a stack would fix the visual order of the two dates, where a single run
-            // lets the bidi algorithm lay them out the way the reading direction requires.
-            .accessibilityLabel(text)
-    }
-
-    private var text: String {
-        "\(l10n.dateString(date, in: timeZone)) · \(HijriDateLabel.text(for: hijri, l10n: l10n))"
     }
 }
 
@@ -99,8 +76,6 @@ struct HijriDateLabel: View {
         Self.text(for: date, l10n: l10n)
     }
 
-    /// Shared with `HomeHeader`'s date line, which shows this reading beside the Gregorian one.
-    ///
     /// The assembly itself is `HijriDateText`, in `Shared/`, because the widget extension draws
     /// the same line and two spellings of one date is exactly the kind of drift that goes
     /// unnoticed until somebody puts the app and the Lock Screen side by side.

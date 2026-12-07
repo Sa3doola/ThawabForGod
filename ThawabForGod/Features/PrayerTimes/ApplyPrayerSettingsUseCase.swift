@@ -42,23 +42,40 @@ struct ApplyPrayerSettingsUseCase {
     /// Writes what differs between `draft` and `original`, then refreshes. Nothing at all when
     /// they are equal: no key, no reload, no refill.
     func apply(_ draft: PrayerSettings, from original: PrayerSettings) async {
-        guard draft != original else { return }
-
-        repository.save(draft, from: original)
-        await propagate()
+        guard commit(draft, from: original) else { return }
+        await refresh()
     }
 
     /// Removes every prayer-settings key (D1), then refreshes. The result is a fresh install's:
     /// automatic location, the region's method, Shafi, no corrections, every reminder on.
     func restore() async {
-        repository.reset()
-        await propagate()
+        commitRestore()
+        await refresh()
     }
 
-    private func propagate() async {
+    /// Steps 1–3, before the sheet closes or a background refresh is started.
+    @discardableResult
+    func commit(_ draft: PrayerSettings, from original: PrayerSettings) -> Bool {
+        guard draft != original else { return false }
+        repository.save(draft, from: original)
+        propagate()
+        return true
+    }
+
+    /// Restore's reset and screen updates, likewise synchronous.
+    func commitRestore() {
+        repository.reset()
+        propagate()
+    }
+
+    /// Steps 4–6 may finish after the sheet has dismissed.
+    func refresh() async {
+        await refresher.refresh()
+    }
+
+    private func propagate() {
         calculation.reload()
         reminders.reload()
         reloadScreens()
-        await refresher.refresh()
     }
 }
