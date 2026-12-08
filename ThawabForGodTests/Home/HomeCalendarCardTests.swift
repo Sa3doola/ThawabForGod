@@ -30,10 +30,12 @@ struct HomeCalendarCardTests {
         #expect(HomeLayout.default.visibleSections.contains(.islamicCalendar))
     }
 
-    @Test func theCalendarCardFollowsTheOtherBuiltSectionsInDeclarationOrder() {
+    /// Above recent activity since redesign D3, so it sits beside continue reading and the two
+    /// short cards pair at medium width.
+    @Test func theCalendarCardSitsInDeclarationOrderAboveRecentActivity() {
         let visible = HomeLayout.default.visibleSections
 
-        #expect(visible == [.nextPrayer, .shortcuts, .continueReading, .lastActivity, .islamicCalendar])
+        #expect(visible == [.nextPrayer, .shortcuts, .continueReading, .islamicCalendar, .lastActivity])
     }
 
     // MARK: Customized before it existed

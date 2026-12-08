@@ -33,25 +33,35 @@ import SwiftUI
 /// so it kept that head start and the columns came out uneven — with the marker's tile a
 /// different width depending on which prayer was next. `GridItem(.flexible())` divides the whole
 /// width instead, so the columns are equal whatever the times happen to read.
+///
+/// **Two highlights, not one** (redesign §4.1). The prayer being counted down to is a **filled**
+/// tile — the ramp's cream, with `onRailInk` on it — and the prayer whose window is open is only
+/// **tinted**. An outline alone was too quiet on Maghrib's amber. After Isha the strip is the next
+/// day's six (`NextPrayerState.stripSchedule`), so the filled tile is tomorrow's Fajr rather than
+/// nothing at all.
 struct DayPrayerRow: View {
     let state: NextPrayerState
+
+    /// Three for the hero's split arrangement, where six columns of a wide card are each too sparse
+    /// to read as a timeline. `nil` decides by type size: six, or three at an accessibility size.
+    var columns: Int?
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .center, spacing: 0) {
+        LazyVGrid(columns: gridItems, alignment: .center, spacing: AppSpacing.xs) {
             entries
         }
     }
 
-    /// One equal column per marker, or three of them at an accessibility size.
+    /// One equal column per marker, or three of them.
     ///
     /// `minimum: 0` so the division stays equal at every width rather than falling back on
     /// `GridItem`'s default floor — the entries shrink their own text, which is the behaviour
     /// this row wants when space runs short.
-    private var columns: [GridItem] {
+    private var gridItems: [GridItem] {
         Array(
-            repeating: GridItem(.flexible(minimum: 0), spacing: 2),
+            repeating: GridItem(.flexible(minimum: 0), spacing: AppSpacing.xxs),
             count: columnCount
         )
     }
@@ -61,24 +71,19 @@ struct DayPrayerRow: View {
     /// strip is a list; and rather than four, because six does not divide by it and the second
     /// row would come out ragged.
     private var columnCount: Int {
-        let count = max(state.times.count, 1)
+        let count = max(state.stripTimes.count, 1)
+        if let columns { return min(columns, count) }
         return typeSize.isAccessibilitySize ? min(3, count) : count
     }
 
-    /// It is the entry that carries the frame, not the `ForEach` — and filling matters for more
-    /// than the text: the tile behind the next prayer is drawn on this frame, so without it the
-    /// highlight would hug the label instead of matching the column beside it.
     @ViewBuilder
     private var entries: some View {
-        ForEach(state.times) { time in
+        ForEach(state.stripTimes) { time in
             DayPrayerEntry(
                 time: time,
-                isUpcoming: state.isUpcoming(time.prayer),
-                isCurrent: state.isCurrent(time.prayer),
-                hasPassed: state.hasPassed(time.prayer),
+                marker: state.stripMarker(for: time.prayer),
                 timeZone: state.timeZone
             )
-            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -86,9 +91,7 @@ struct DayPrayerRow: View {
 /// One marker: a symbol, a name, and a time, stacked so the two labels never compete for width.
 private struct DayPrayerEntry: View {
     let time: PrayerTime
-    let isUpcoming: Bool
-    let isCurrent: Bool
-    let hasPassed: Bool
+    let marker: NextPrayerState.DayMarker
     /// The place's clock, which the time is read on.
     let timeZone: TimeZone
 
@@ -99,15 +102,15 @@ private struct DayPrayerEntry: View {
         VStack(spacing: AppSpacing.xs) {
             Image(systemName: time.prayer.symbol)
                 .imageScale(.medium)
-                .foregroundStyle(tint)
+                .foregroundStyle(primaryInk)
 
             Text(l10n.string(time.prayer.labelKey))
-                .appFont(.caption, weight: isUpcoming ? .semibold : .regular)
-                .foregroundStyle(tint)
+                .appFont(.caption, weight: marker == .next ? .semibold : .regular)
+                .foregroundStyle(primaryInk)
 
             Text(l10n.timeString(time.date, in: timeZone))
-                .appFont(.caption)
-                .foregroundStyle(theme.textSecondary)
+                .appFont(.caption, weight: marker == .next ? .semibold : .regular)
+                .foregroundStyle(secondaryInk)
                 .monospacedDigit()
         }
         // Six columns on a 4.7-inch phone leave about fifty points each, and "Sunrise" and
@@ -119,34 +122,36 @@ private struct DayPrayerEntry: View {
         .minimumScaleFactor(0.7)
         .multilineTextAlignment(.center)
         .padding(.vertical, AppSpacing.md)
-        // Horizontal padding on this row is width taken straight out of the labels: eight points
-        // a side is ninety-six across six entries, which on a 4.7-inch phone is a third of the
-        // card. At that width "4:52 AM" cannot shrink far enough to fit and truncates instead.
-        // The vertical padding costs nothing and stays.
-        .padding(.horizontal, 3)
-        // A tile with a ring, not a capsule. The strip reads as six cells of one object, and a
-        // pill floating inside one cell reads as a badge stuck onto it — the design picks the
-        // marker out by outlining its own cell instead.
-        //
-        // The ring is what carries it and the fill only supports it, which matters here because
-        // this is drawn on the ramp: a wash at the opacity that reads on the app's near-black
-        // background all but disappears on Maghrib's amber. The widget's strip records the same
-        // finding.
-        .background(isUpcoming ? theme.accent.opacity(0.15) : .clear, in: .rect(cornerRadius: AppRadius.md))
-        .overlay {
-            if isUpcoming {
-                RoundedRectangle(cornerRadius: AppRadius.md)
-                    .strokeBorder(theme.accent, lineWidth: 1.5)
-            }
-        }
-        // Behind us, and not the thing being counted down to — the day reads left to right (or
-        // right to left) as it is lived, with what is done receding.
-        .opacity(hasPassed && !isUpcoming ? 0.45 : 1)
+        // Horizontal padding on this row is width taken straight out of the labels, so it is the
+        // smallest step there is.
+        .padding(.horizontal, AppSpacing.xxs)
+        // The frame before the tile, so the tile is the whole column — six cells of one object,
+        // not a badge hugging one label.
+        .frame(maxWidth: .infinity)
+        .appTile(fill)
+        // Behind us, and not the thing being counted down to — the day reads in the direction it
+        // is lived, with what is done receding.
+        .opacity(marker == .passed ? 0.45 : 1)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isUpcoming || isCurrent ? .isSelected : [])
+        .accessibilityAddTraits(marker == .next || marker == .current ? .isSelected : [])
     }
 
-    private var tint: Color {
-        isUpcoming || isCurrent ? theme.accent : theme.textPrimary
+    /// Filled for the next prayer, tinted for the open window, bare otherwise.
+    private var fill: Color {
+        switch marker {
+        case .next: theme.accent
+        case .current: theme.surface
+        case .passed, .ahead: .clear
+        }
+    }
+
+    /// On the filled tile everything is the dark on-rail ink, which holds contrast on cream at
+    /// every ramp stop; elsewhere the ramp's own ink.
+    private var primaryInk: Color {
+        marker == .next ? theme.onRailInk : theme.textPrimary
+    }
+
+    private var secondaryInk: Color {
+        marker == .next ? theme.onRailInk : theme.textSecondary
     }
 }

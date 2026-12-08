@@ -39,15 +39,15 @@ nonisolated enum AppBreakpoint {
 
     // MARK: The thresholds
 
-    /// Cards may sit two-up — but the tab bar stays. A sidebar needs more room than a pair of
-    /// cards does, which is why these are two numbers and not one. Below it every card is full
-    /// width and nothing pairs.
+    /// Home leaves its compact class and cards may sit two-up — but the tab bar stays. A sidebar
+    /// needs more room than a pair of cards does, which is why these are two numbers and not one.
+    /// Below it every card on Home is full width and nothing pairs.
     static let cardsPair: CGFloat = 480
 
     /// The sidebar replaces the tab bar, and the hadith drill-down loses a level to it.
     static let sidebar: CGFloat = 640
 
-    /// Lists become grids and the Home stack becomes a board.
+    /// Lists become grids.
     static let grids: CGFloat = 700
 
     /// A grid adds a column rather than growing its cells any further.
@@ -119,33 +119,6 @@ nonisolated enum AppBreakpoint {
         return .compact
     }
 
-    /// Home's card stack, as a number of columns.
-    ///
-    /// The next-prayer hero is not in this count — it spans the board whatever the width, because
-    /// it is the reason the screen is open and a countdown in a half-width column is a countdown
-    /// nobody can read across a room.
-    static func homeBoardColumns(width: CGFloat, isAccessibilitySize: Bool) -> Int {
-        guard !isAccessibilitySize else { return 1 }
-        return width >= grids ? 2 : 1
-    }
-
-    /// Whether Home is in its middle arrangement: still one column, but with the short cards
-    /// paired.
-    ///
-    /// **A tier of its own, not a smaller board**, and the distinction is the design's. At
-    /// `grids` the whole stack becomes two columns and every card takes half the width. Between
-    /// `cardsPair` and `grids` there is not room for that — a phone in landscape is 480-odd
-    /// points wide, and a list of sentences in 240 of them is a column of truncation — but there
-    /// *is* room for the two short cards to sit side by side instead of one above the other.
-    ///
-    /// Which cards those are is not this function's business; see `HomeSectionKind.canPair`,
-    /// because only a section knows its own shape.
-    static func homeCardsPair(width: CGFloat, isAccessibilitySize: Bool) -> Bool {
-        guard !isAccessibilitySize else { return false }
-
-        return width >= cardsPair && width < grids
-    }
-
     /// The Quran's chapter list, as a number of columns.
     ///
     /// Three at iPad width and four past `fourColumn` — the design is explicit that the fourth
@@ -180,9 +153,8 @@ nonisolated enum AppBreakpoint {
     /// on the way back from the end of it, which is the one failure a reading app cannot afford.
     static let readingMeasure: CGFloat = 640
 
-    /// The widest the ordinary card stack goes before it starts centring instead of stretching.
-    /// Below the board's threshold this is what keeps a single column from becoming a very wide
-    /// single column.
+    /// The widest a single column of cards goes before it starts centring instead of stretching —
+    /// Home's one column at an accessibility size, at any width.
     static let contentMeasure: CGFloat = 560
 
     // MARK: Targets

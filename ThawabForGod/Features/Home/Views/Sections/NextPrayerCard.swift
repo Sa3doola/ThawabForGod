@@ -4,27 +4,33 @@
 //
 
 import SwiftUI
-import TipKit // `.popoverTip(_:)`; MEMBER_IMPORT_VISIBILITY means it is not re-exported
 
 /// Home's headline, and the one section that can never be hidden: which prayer is next, how long
 /// is left, and the whole day underneath.
 ///
+/// **R1's content, rearranged** (redesign T6). In reading order: where and when (the place and the
+/// Hijri date, one meta row), the next prayer's name with its clock time, the countdown as the one
+/// display-size number on the screen, the rail, the six markers, and tonight's two divisions. A
+/// tap pushes Today. Nothing is added to R1 and nothing is taken away.
+///
 /// **The card is the time of day.** Its ground is `DayRamp` — the light between the marker just
 /// passed and the one being counted down to — so the screen is a different colour at Fajr than at
-/// Isha without a word changing. That is the organising idea of the whole design, and this is the
-/// first of the three places it is allowed to appear.
+/// Isha without a word changing. On Home the ramp has no glow (D5): on a full-width card it read
+/// as a smudge, and at Isha as a sun at night. The ramp is the edge too, so there is no hairline
+/// and no shadow.
 ///
-/// **The day's six markers are inside it, not in a card of their own.** They were split out for a
-/// while, on the argument that the hero is the *next* prayer and the strip is the *whole day* — two
-/// questions, so two surfaces. The screen said otherwise: a countdown and the strip it belongs to,
-/// stacked as separate cards, are one thought with a rule drawn through it, and the reader's eye
-/// crosses a card boundary to answer "and then?". The widget never made that split — see
-/// `PrayerScheduleMediumView`, which is this same layout in 360 points — and the app now matches
-/// it. One prayer-times surface, one tap, one ground.
+/// **The day's six markers are inside it, not in a card of their own.** A countdown and the strip
+/// it belongs to, stacked as separate cards, are one thought with a rule drawn through it. The
+/// widget never made that split — see `PrayerScheduleMediumView` — and the app matches it.
 ///
-/// The strip is a sibling in the stack rather than something the ramp is decorated with, and it
-/// takes only `state`: everything that ticks is in `NextPrayerCountdown` and the rail, so the six
-/// markers are rebuilt when a *prayer* changes rather than once a second.
+/// **Two arrangements** (`HeroArrangement`): stacked, and at wide width split, with the words in
+/// one zone and the six markers (3 × 2) and the night in the other. Both keep the reading order.
+/// At an accessibility size Home's class is compact at every width, so the hero is always stacked
+/// there, the strip is 3 × 2 and the night chips stack.
+///
+/// Everything that ticks — the countdown, the rail, the ramp's value — is in a view of its own
+/// that reads `countdown`, so the six markers and the words are rebuilt when a *prayer* changes
+/// rather than once a second.
 struct NextPrayerCard: View {
     let viewModel: HomeViewModel
     let state: NextPrayerState
@@ -34,129 +40,138 @@ struct NextPrayerCard: View {
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
+    @Environment(\.homeWidthClass) private var widthClass
 
     var body: some View {
         Button(action: open) {
             hero
         }
-        .buttonStyle(.plain)
+        // The press feedback every tappable card on Home has (P4), so the hero reads as
+        // something that opens.
+        .buttonStyle(.homeCard)
         .accessibilityHint(l10n.string(.todayPrayerTimesHint))
         .accessibilityIdentifier("home.nextPrayer")
     }
 
     private var hero: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                NextPrayerHeadline(
-                    state: state,
-                    hijriDate: viewModel.hijriDate,
-                    placeName: viewModel.placeName,
-                    placeTimeCaptionName: viewModel.placeTimeCaptionName
-                )
-                NextPrayerCountdown(viewModel: viewModel, state: state)
-                NextPrayerRail(viewModel: viewModel, state: state)
-            }
-            // The words keep the card's own margin; the strip below does not, and that is the
-            // whole reason the padding is per-block rather than on the card. Six columns inside
-            // a 24-point inset on each side is a third of a 4.7-inch phone spent on white space,
-            // and at that width "4:52 AM" stops shrinking and truncates instead.
-            .padding(.horizontal, AppSpacing.xl)
-
-            DayPrayerStrip(state: state)
-
-            if let night = viewModel.night {
-                NightTimesStrip(night: night, timeZone: state.timeZone)
+        Group {
+            switch HeroArrangement(widthClass: widthClass) {
+            case .stacked: stacked
+            case .split: split
             }
         }
-        .padding(.top, AppSpacing.xl)
-        // Less than the top: day entries and the optional night strip each have their own
-        // vertical inset, so a full card margin would leave an empty band at the bottom.
-        .padding(.bottom, AppSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { DayRampSurface(viewModel: viewModel, state: state) }
-        // The rail is the progress bar, drawn as the card's own bottom edge rather than as a
-        // control inside it — a `ProgressView` on this ground would be a second, differently
-        // shaped thing saying what the countdown above it already says.
-//        .overlay(alignment: .bottom) { NextPrayerRail(viewModel: viewModel, state: state) }
-        .clipShape(.rect(cornerRadius: AppRadius.lg))
-        .appElevation(.card)
+        .clipShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
+        .contentShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
         // Everything inside the hero goes on reading `theme.textPrimary` and friends; what
         // changes is which palette those names resolve to. See `Theme.onDayRamp`.
         .environment(\.theme, theme.onDayRamp)
     }
-}
 
-// MARK: - The day
+    /// The card's inner margin, by Home's width class — the same one every `HomeCard` uses.
+    private var padding: CGFloat { HomeCard<EmptyView>.padding(for: widthClass) }
 
-/// The six markers, with the rule that separates them from the countdown above.
-///
-/// **A view of its own rather than a block inside `hero`, because of where the palette changes.**
-/// `NextPrayerCard` swaps the theme for `Theme.onDayRamp` on the hero, which reaches the views
-/// *inside* it — the card's own `theme` property is still the app's. A divider drawn from that
-/// one would come out in the app's separator grey on a ground the whole design says is dark, so
-/// the rule is drawn by something that reads the environment for itself.
-private struct DayPrayerStrip: View {
-    let state: NextPrayerState
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        DayPrayerRow(state: state)
-            .padding(.horizontal, AppSpacing.sm)
+    private var metaRow: some View {
+        HeroMetaRow(
+            hijriDate: viewModel.hijriDate,
+            placeName: viewModel.placeName,
+            placeTimeCaptionName: viewModel.placeTimeCaptionName
+        )
     }
-}
 
-/// The two divisions of tonight sit under the six daily markers on the same ramp.
-private struct NightTimesStrip: View {
-    let night: NightTimes
-    let timeZone: TimeZone
+    /// The words, the countdown and the rail.
+    private var headline: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            PrayerHeroHeadline(state: state)
+            NextPrayerCountdown(viewModel: viewModel, state: state)
+            NextPrayerRail(viewModel: viewModel, state: state)
+        }
+    }
 
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.theme) private var theme
+    // MARK: Stacked (compact, medium, and every accessibility size)
 
-    var body: some View {
-        VStack(spacing: AppSpacing.sm) {
-            Rectangle()
-                .fill(theme.separator)
-                .frame(height: 1)
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                metaRow
+                headline
+            }
+            // The words keep the card's margin; the strip below does not, and that is the whole
+            // reason the padding is per block rather than on the card. Six columns inside a full
+            // card margin on each side is a third of a 4.7-inch phone spent on white space, and at
+            // that width "4:52 AM" stops shrinking and truncates instead.
+            .padding(.horizontal, padding)
 
-            if typeSize.isAccessibilitySize {
-                VStack(spacing: AppSpacing.sm) { entries }
-            } else {
-                HStack(alignment: .top, spacing: AppSpacing.md) { entries }
+            DayPrayerRow(state: state)
+                .padding(.horizontal, AppSpacing.sm)
+
+            if let night = viewModel.night {
+                NightTimeChips(night: night, timeZone: state.timeZone)
+                    .padding(.horizontal, padding)
             }
         }
-        .padding(.horizontal, AppSpacing.xl)
-        .padding(.vertical, AppSpacing.sm)
+        .padding(.top, padding)
+        // Less than the top without the night: the strip's tiles carry their own vertical inset,
+        // so a full margin under them would leave an empty band.
+        .padding(.bottom, viewModel.night == nil ? AppSpacing.md : padding)
     }
 
-    @ViewBuilder
-    private var entries: some View {
-        NightTimeEntry(key: .middleOfNightLabel, date: night.middleOfNight, timeZone: timeZone)
-        NightTimeEntry(key: .lastThirdOfNightLabel, date: night.lastThirdOfNight, timeZone: timeZone)
+    // MARK: Split (wide)
+
+    private var split: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.lg) {
+            metaRow
+
+            HStack(alignment: .top, spacing: AppSpacing.xl) {
+                headline
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HeroRule()
+
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    DayPrayerRow(state: state, columns: 3)
+
+                    if let night = viewModel.night {
+                        NightTimeChips(night: night, timeZone: state.timeZone)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // So the rule between the zones runs the height of the taller one.
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(padding)
     }
 }
 
-private struct NightTimeEntry: View {
-    let key: L10nKey
-    let date: Date
-    let timeZone: TimeZone
+/// The hero's two arrangements. Split only at wide width — and since an accessibility size makes
+/// Home's class compact at every width, never at one.
+nonisolated enum HeroArrangement: Equatable, Sendable {
+    case stacked
+    case split
 
-    @Environment(LocalizationManager.self) private var l10n
+    init(widthClass: HomeWidthClass) {
+        self = widthClass == .wide ? .split : .stacked
+    }
+}
+
+/// The vertical rule between the split hero's two zones, in the ramp's separator ink.
+///
+/// A view of its own because the palette changes at the hero: `NextPrayerCard`'s own `theme` is
+/// still the app's, and a rule drawn from it would come out in the app's separator grey.
+private struct HeroRule: View {
+    /// A hairline.
+    private static let thickness: CGFloat = 1
+
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-            Text(l10n.string(key))
-                .appFont(.caption)
-                .foregroundStyle(theme.textSecondary)
-            Text(l10n.timeString(date, in: timeZone))
-                .appFont(.callout, weight: .semibold)
-                .foregroundStyle(theme.textPrimary)
-                .monospacedDigit()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        Rectangle()
+            .fill(theme.separator)
+            .frame(width: Self.thickness)
+            .frame(maxHeight: .infinity)
+            .accessibilityHidden(true)
     }
 }
 
@@ -174,7 +189,8 @@ private struct DayRampSurface: View {
     let state: NextPrayerState
 
     var body: some View {
-        DayRampBackground(stop: stop)
+        // No glow on Home (D5); the widget and the notification artwork keep theirs.
+        DayRampBackground(stop: stop, showsGlow: false)
     }
 
     private var stop: DayRampStop {
@@ -193,7 +209,8 @@ private struct DayRampSurface: View {
     }
 }
 
-/// How full the window is, as the card's bottom edge.
+/// How full the window is, under the countdown. It fills from the leading edge, so in Arabic it
+/// fills from the right.
 private struct NextPrayerRail: View {
     let viewModel: HomeViewModel
     let state: NextPrayerState
@@ -211,161 +228,67 @@ private struct NextPrayerRail: View {
             }
         }
         .frame(height: 3)
+        .clipShape(.capsule)
         // The countdown label above says this in words, and says it better.
         .accessibilityHidden(true)
     }
 }
 
-// MARK: - The words on the ramp
-
-/// The name, the time, and where the times are for.
-///
-/// It reads `theme.textPrimary` like everything else in the app; the hero has already swapped the
-/// palette for `Theme.onDayRamp`, so those names resolve to the fixed on-ramp ink here.
-private struct NextPrayerHeadline: View {
-    let state: NextPrayerState
-    let hijriDate: HijriDate
-    let placeName: String?
-    /// The city whose clock the times are on, when it is not the device's. See
-    /// `HomeViewModel.placeTimeCaptionName`.
-    let placeTimeCaptionName: String?
-
-    @Environment(LocalizationManager.self) private var l10n
-    @Environment(\.theme) private var theme
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Text(HijriDateLabel.text(for: hijriDate, l10n: l10n))
-                .appFont(.footnote, weight: .medium)
-                .foregroundStyle(theme.textSecondary)
-                .popoverTip(HomeHijriDateTip(
-                    titleText: l10n.string(.tipHomeHijriTitle),
-                    messageText: l10n.string(.tipHomeHijriMessage)
-                ))
-
-            if let placeName, !placeName.isEmpty {
-                Label {
-                    Text(verbatim: placeName)
-                } icon: {
-                    Image(systemName: "location.fill")
-                }
-                .appFont(.footnote, weight: .medium)
-                .foregroundStyle(theme.textSecondary)
-            }
-
-            HStack(spacing: AppSpacing.xs) {
-                Image(systemName: state.upcoming.prayer.symbol)
-                    .imageScale(.medium)
-                    .foregroundStyle(theme.textPrimary)
-                Text(l10n.string(.nextPrayerLabel))
-                    .appFont(.caption, weight: .bold)
-                    .tracking(1.6)
-                    .textCase(.uppercase)
-                    .foregroundStyle(theme.textSecondary)
-            }
-         
-            name
-
-            if state.upcoming.isTomorrow {
-                Text(l10n.string(.tomorrowLabel))
-                    .appFont(.footnote)
-                    .foregroundStyle(theme.textSecondary)
-            }
-
-            // Every time on this card is on the place's clock. When that is not the clock on the
-            // reader's phone, say so, or "Maghrib 4:55 PM" reads as a time two hours away.
-            if let placeTimeCaptionName {
-                Label(l10n.string(.placeTimeCaption, placeTimeCaptionName), systemImage: "clock")
-                    .appFont(.footnote, weight: .medium)
-                    .foregroundStyle(theme.textSecondary)
-            }
-
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var name: some View {
-        Text(l10n.string(state.upcoming.prayer.labelKey))
-            .appFont(.title2, weight: .bold)
-            .foregroundStyle(theme.textPrimary)
-    }
-
-    private var time: some View {
-        Text(l10n.timeString(state.upcoming.date, in: state.timeZone))
-            .appFont(.title3, weight: .semibold)
-            .foregroundStyle(theme.textSecondary)
-            .monospacedDigit()
-    }
-}
-
-/// The ticking half, split out on purpose.
-///
-/// Observation tracks reads per property, and this is one of only three views that read
-/// `countdown` — so the once-a-second change invalidates this block, the rail and the ramp's
-/// value, not the headline and not the six entries below.
-private struct NextPrayerCountdown: View {
-    let viewModel: HomeViewModel
-    let state: NextPrayerState
-
-    @Environment(LocalizationManager.self) private var l10n
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: AppSpacing.sm) {
-            time
-            Text(l10n.countdownString(viewModel.countdown))
-                .appFont(.headline, weight: .bold)
-                .foregroundStyle(theme.textPrimary)
-                // Digits vary in width as they tick; a monospaced set stops the label jittering.
-                .monospacedDigit()
-                // Read as a sentence rather than as six digits and two colons. VoiceOver would
-                // otherwise say "two colon five seven colon zero three" every second.
-                .accessibilityLabel(spokenRemaining)
-                .contentTransition(.numericText())
-                .accessibilityAddTraits(.updatesFrequently)
-                .animation(.snappy, value: viewModel.countdown)
-          
-        }
-    }
-
-    /// "2 hours 57 minutes until Asr".
-    ///
-    /// `Duration`'s own unit style rather than the app's digit formatter, and it is the one place
-    /// that is right: this string is *spoken*, never drawn, so what matters is that the units are
-    /// worded and inflected correctly in the user's language — which is a job for the locale, not
-    /// for a choice about which glyphs to print.
-    private var spokenRemaining: String {
-        let remaining = Duration.seconds(max(0, viewModel.countdown))
-            .formatted(
-                .units(allowed: [.hours, .minutes], width: .wide, maximumUnitCount: 2)
-                    .locale(l10n.locale)
-            )
-
-        return l10n.string(
-            .countdownAccessibility,
-            remaining,
-            l10n.string(state.upcoming.prayer.labelKey)
-        )
-    }
-    
-    private var time: some View {
-        Text(l10n.timeString(state.upcoming.date, in: state.timeZone))
-            .appFont(.headline, weight: .semibold)
-            .foregroundStyle(theme.textSecondary)
-            .monospacedDigit()
-            .accessibilityIdentifier("home.nextPrayer.time")
-    }
-}
-
 #if DEBUG
-#Preview("City and night times") {
-    HomePreviewMatrix.hero()
+/// The hero alone, at a width, in the class Home would give that width — so an accessibility size
+/// at 1100 points is the stacked hero, as it is on the real screen.
+private struct HeroPreview: View {
+    var width: CGFloat
+    var language: AppLanguage = .english
+    var scheme: ColorScheme = .light
+    var typeSize: DynamicTypeSize = .large
+    var moment: HomePreviewMatrix.Moment = .day
+    var hasCity = true
+
+    var body: some View {
+        let _ = TipsService().configure()
+        let (model, _, _) = HomePreviewMatrix.model(language: language, moment: moment, hasCity: hasCity)
+        let widthClass = AppBreakpoint.homeWidthClass(width: width, isAccessibilitySize: typeSize.isAccessibilitySize)
+
+        HomeComponentPreview(widthClass: widthClass, language: language, scheme: scheme, typeSize: typeSize) { _ in
+            if case .ready(let state) = model.phase {
+                NextPrayerCard(viewModel: model, state: state, open: {})
+            }
+        }
+    }
 }
-#Preview("Night unavailable; city unnamed") {
-    HomePreviewMatrix.hero(hasNight: false, hasCity: false)
+
+#Preview("Compact · English", traits: .fixedLayout(width: 390, height: 620)) {
+    HeroPreview(width: 390)
 }
-#Preview("Arabic, Arabic-Indic digits, RTL") {
-    HomePreviewMatrix.hero(language: .arabic)
+#Preview("Compact · Arabic", traits: .fixedLayout(width: 390, height: 620)) {
+    HeroPreview(width: 390, language: .arabic)
+}
+#Preview("Compact · dark Arabic", traits: .fixedLayout(width: 390, height: 620)) {
+    HeroPreview(width: 390, language: .arabic, scheme: .dark)
+}
+#Preview("Medium · English", traits: .fixedLayout(width: 700, height: 560)) {
+    HeroPreview(width: 700)
+}
+#Preview("Medium · Arabic", traits: .fixedLayout(width: 700, height: 560)) {
+    HeroPreview(width: 700, language: .arabic)
+}
+#Preview("Wide · English", traits: .fixedLayout(width: 1100, height: 460)) {
+    HeroPreview(width: 1100)
+}
+#Preview("Wide · Arabic", traits: .fixedLayout(width: 1100, height: 460)) {
+    HeroPreview(width: 1100, language: .arabic)
+}
+#Preview("After Isha · tomorrow's six", traits: .fixedLayout(width: 390, height: 620)) {
+    HeroPreview(width: 390, moment: .afterIsha)
+}
+#Preview("No city · fallback label", traits: .fixedLayout(width: 390, height: 620)) {
+    HeroPreview(width: 390, hasCity: false)
+}
+#Preview("Wide × AX5 · English", traits: .fixedLayout(width: 1100, height: 1400)) {
+    HeroPreview(width: 1100, typeSize: .accessibility5)
+}
+#Preview("Wide × AX5 · Arabic", traits: .fixedLayout(width: 1100, height: 1400)) {
+    HeroPreview(width: 1100, language: .arabic, typeSize: .accessibility5)
 }
 #endif

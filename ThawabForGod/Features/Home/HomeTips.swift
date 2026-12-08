@@ -25,69 +25,53 @@ nonisolated enum HomeTipEvents {
     static let opened = Tips.Event(id: "home_opened")
 }
 
+// MARK: - Identities
+
+/// The ids of Home's tips, in one place.
+///
+/// TipKit remembers a dismissal by id, so an id is a promise: renaming one re-shows its tip to
+/// everyone who already dismissed it, and reusing a retired one would hand a new tip somebody
+/// else's dismissal. `all` is what Home registers; `retired` is never to be used again.
+nonisolated enum HomeTipID {
+    static let hijriDate = "home_hijri_date"
+
+    /// Every tip Home can show.
+    static let all: [String] = [hijriDate]
+
+    /// Ids that belonged to tips since removed.
+    ///
+    /// `home_tomorrows_prayer` explained the old grey strip after Isha — the countdown on
+    /// tomorrow's Fajr above six markers that were all today's. Redesign T6 turned the strip over
+    /// to the next day with the countdown, so there is nothing left to explain.
+    static let retired: [String] = ["home_tomorrows_prayer"]
+}
+
 // MARK: - Tips
 
-/// Explains the one moment Home's headline looks wrong.
+/// Explains where the Hijri date in the hero's meta row comes from: Umm al-Qura, a calculated
+/// calendar, and a local sighting can put the real date a day either side of it.
 ///
-/// After Isha the countdown retargets *tomorrow's* Fajr, so the card names a prayer whose row
-/// is sitting greyed-out at the top of today's list. That is correct and it is confusing, which
-/// is exactly what a tip is for.
+/// Anchored on the date itself, in the hero's meta row, because the date is what the tip is
+/// about. It needs only that Home has been opened a few times.
 ///
 /// The copy is injected already resolved rather than looked up here: strings come from
 /// `LocalizationManager`, which is `@MainActor` observable state a `Sendable` tip cannot reach.
 /// Passing them in also means the tip follows a language change like every other string on the
-/// screen. Identity is the fixed `id` below, not the instance, so rebuilding the value on each
-/// redraw never resurrects a dismissed tip.
-nonisolated struct HomeTomorrowsPrayerTip: Tip {
-    let titleText: String
-    let messageText: String
-
-    /// Fixed rather than derived from the type name, so renaming the type cannot silently
-    /// re-show the tip to everyone who has already dismissed it.
-    var id: String { "home_tomorrows_prayer" }
-
-    var title: Text { Text(titleText) }
-    var message: Text? { Text(messageText) }
-
-    /// Whether the headline is currently counting down to tomorrow's Fajr.
-    ///
-    /// Written by `HomeViewModel` through `HomeTipReporting`. A parameter and not a use case:
-    /// tips read flags, they never reach into Domain.
-    @Parameter static var isCountingDownToTomorrow: Bool = false
-
-    var rules: [Rule] {
-        // Not on first launch. Someone still finding their way around the app does not need a
-        // footnote about an edge case; by the third visit the screen is familiar enough that
-        // the odd-looking headline is worth explaining.
-        //
-        // The threshold is a literal because it has to be: `#Rule` compiles the closure into a
-        // datastore query and rejects a named constant with "Event Rules require a count
-        // comparison."
-        #Rule(HomeTipEvents.opened) { $0.donations.count >= 3 }
-
-        // And only while the headline actually shows tomorrow's Fajr — the tip appears at the
-        // moment it explains something, not hours before.
-        #Rule(Self.$isCountingDownToTomorrow) { $0 }
-    }
-}
-
-/// Explains where the Hijri date on the header comes from.
-///
-/// Reachable, unlike the tip above — which is the point of it existing. The rollover tip is
-/// gated on a state that only occurs between Isha and Fajr, so a user who opens the app during
-/// the day never sees TipKit do anything at all. This one needs only that Home has been opened
-/// a few times, and it says something worth knowing: the date is Umm al-Qura, a calculated
-/// calendar, and a local sighting can put the real date a day either side of it.
+/// screen. Identity is the fixed `id`, not the instance, so rebuilding the value on each redraw
+/// never resurrects a dismissed tip.
 nonisolated struct HomeHijriDateTip: Tip {
     let titleText: String
     let messageText: String
 
-    var id: String { "home_hijri_date" }
+    var id: String { HomeTipID.hijriDate }
 
     var title: Text { Text(titleText) }
     var message: Text? { Text(messageText) }
 
     var rules: [Rule] {
+        // Not on first launch: someone still finding their way around does not need a footnote
+        // about the calendar. The threshold is a literal because `#Rule` compiles the closure
+        // into a datastore query and rejects a named constant.
         #Rule(HomeTipEvents.opened) { $0.donations.count >= 3 }
     }
 }
@@ -102,17 +86,10 @@ nonisolated struct HomeHijriDateTip: Tip {
 nonisolated protocol HomeTipReporting: Sendable {
     /// Donates one appearance of the Home screen.
     func homeOpened() async
-
-    /// Records whether the headline is counting down to tomorrow's Fajr.
-    func countingDownToTomorrow(_ isCountingDown: Bool)
 }
 
 nonisolated struct HomeTipReporter: HomeTipReporting {
     func homeOpened() async {
         await HomeTipEvents.opened.donate()
-    }
-
-    func countingDownToTomorrow(_ isCountingDown: Bool) {
-        HomeTomorrowsPrayerTip.isCountingDownToTomorrow = isCountingDown
     }
 }

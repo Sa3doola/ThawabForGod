@@ -9,11 +9,14 @@ import SwiftUI
 /// each side of it.
 ///
 /// Mushaf's `MushafFold`, moved to Core because a fold is a property of the device rather than of
-/// the Quran (QURAN_MIGRATION_PLAN.md, T12). **One helper, one caller**: the Mushaf pager is the
-/// only screen that *measures* the fold, because a printed spread has to put its gutter exactly
-/// over the hinge. The adhkar reader does not measure anything — it hands the split to the system's
-/// `ArrangementView`, which is the better tool whenever the system's own split is good enough — and
-/// that is deliberately not routed through here.
+/// the Quran (QURAN_MIGRATION_PLAN.md, T12). **One helper, two callers**, both of which put a
+/// gutter exactly over the hinge: the Mushaf pager, because a printed spread has to, and Home
+/// (`HomeView`, redesign T5), whose two side-by-side cards or columns divide on the hinge when it
+/// runs through Home with room for a card either side. Home resolves the fold with its **own**
+/// proxy, so the hinge comes back measured from Home's leading edge rather than the window's. The
+/// adhkar reader does not measure anything — it hands the split to the system's `ArrangementView`,
+/// which is the better tool whenever the system's own split is good enough — and that is
+/// deliberately not routed through here.
 ///
 /// Widths are measured from the leading edge, which in a right-to-left layout is the right edge:
 /// in the Mushaf pager `leadingWidth` holds the odd (right-hand) page.

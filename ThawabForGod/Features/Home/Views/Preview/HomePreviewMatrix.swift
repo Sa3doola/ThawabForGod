@@ -105,6 +105,7 @@ enum HomePreviewMatrix {
         .frame(width: width)
         .themed(ThemeManager(settingsStore: store))
         .localized(localization)
+        .environment(\.layoutDirection, language == .arabic ? .rightToLeft : .leftToRight)
         .preferredColorScheme(scheme)
         .environment(\.dynamicTypeSize, typeSize)
     }
@@ -127,6 +128,7 @@ enum HomePreviewMatrix {
         .padding()
         .themed(ThemeManager(settingsStore: store))
         .localized(localization)
+        .environment(\.layoutDirection, language == .arabic ? .rightToLeft : .leftToRight)
     }
 
     private nonisolated struct PreviewPrayerRepository: PrayerTimeRepositoring {

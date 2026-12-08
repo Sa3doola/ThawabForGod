@@ -12325,40 +12325,6 @@
         }
       }
     },
-    "tip_home_tomorrow_message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "انقضى وقت العشاء، فأصبح العد التنازلي إلى فجر الغد، لا إلى فجر اليوم المذكور في القائمة."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Isha has passed, so the countdown now points at tomorrow's Fajr — not the one already listed for today."
-          }
-        }
-      }
-    },
-    "tip_home_tomorrow_title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "العد التنازلي إلى الغد"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Counting down to tomorrow"
-          }
-        }
-      }
-    },
     "tip_names_tap_message" : {
       "extractionState" : "manual",
       "localizations" : {

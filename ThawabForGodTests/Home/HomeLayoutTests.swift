@@ -99,7 +99,7 @@ struct HomeLayoutTests {
         #expect(layout.sections.first?.kind == .nextPrayer)
         #expect(
             layout.visibleSections
-                == [.nextPrayer, .continueReading, .shortcuts, .lastActivity, .islamicCalendar]
+                == [.nextPrayer, .continueReading, .shortcuts, .islamicCalendar, .lastActivity]
         )
     }
 
@@ -281,7 +281,7 @@ struct HomeLayoutTests {
 
         #expect(
             layout.visibleSections
-                == [.nextPrayer, .continueReading, .lastActivity, .islamicCalendar, .shortcuts]
+                == [.nextPrayer, .continueReading, .islamicCalendar, .lastActivity, .shortcuts]
         )
     }
 
@@ -292,7 +292,7 @@ struct HomeLayoutTests {
 
         #expect(
             layout.visibleSections
-                == [.nextPrayer, .lastActivity, .islamicCalendar, .shortcuts, .continueReading]
+                == [.nextPrayer, .islamicCalendar, .lastActivity, .shortcuts, .continueReading]
         )
     }
 
@@ -326,29 +326,67 @@ struct HomeLayoutTests {
         #expect(HomeShortcut.allCases.count <= HomeLayout.maximumVisibleShortcuts)
     }
 
-    // MARK: Pairing
+    // MARK: The default order (D3)
 
-    /// The pinned card spans at every width, so it may never be dealt into half of one — see
-    /// `HomeView.stack(width:)`, where a countdown in a half-width column is the failure the rule
-    /// exists to prevent.
-    @Test func thePinnedSectionNeverPairs() {
-        #expect(!HomeSectionKind.pinned.canPair)
+    /// The calendar card sits above recent activity in the default order, so for a reader who
+    /// never customized Home the two short cards are adjacent and pair at medium width.
+    @Test func theDefaultOrderPutsTheTwoShortCardsSideBySide() {
+        #expect(
+            HomeLayout.default.visibleSections
+                == [.nextPrayer, .shortcuts, .continueReading, .islamicCalendar, .lastActivity]
+        )
     }
 
-    /// Only the short cards pair. The rest either already fill the width or are made of
-    /// sentences, and half a width of sentence is truncation rather than density.
-    @Test func onlyTheShortCardsPair() {
-        let pairing = HomeSectionKind.allCases.filter(\.canPair)
+    /// D3 is a change to the *derived* default only. A stored arrangement in the old order is
+    /// read back exactly as it was stored.
+    @Test func aStoredArrangementKeepsItsOwnOrder() throws {
+        let layout = try decode(stored(sections: [
+            ("nextPrayer", true), ("shortcuts", true), ("continueReading", true),
+            ("lastActivity", true), ("islamicCalendar", true),
+        ]))
 
-        #expect(pairing == [.continueReading])
+        #expect(
+            layout.visibleSections
+                == [.nextPrayer, .shortcuts, .continueReading, .lastActivity, .islamicCalendar]
+        )
     }
 
-    /// A section nobody can see yet cannot pair either — shipping one must not silently
-    /// rearrange a Home screen somebody had settled on, which is the same rule
-    /// `defaultVisibility` follows.
-    @Test func noReservedSectionPairs() {
+    // MARK: Spans
+
+    /// The pinned card spans at every width — a countdown in half a column is the failure the
+    /// rule exists to prevent.
+    @Test(arguments: HomeWidthClass.allCases)
+    func thePinnedSectionAlwaysSpans(widthClass: HomeWidthClass) {
+        #expect(HomeSectionKind.pinned.span(in: widthClass) == .full)
+    }
+
+    /// A phone has one column: nothing is half.
+    @Test func everySectionSpansOnACompactWidth() {
+        #expect(HomeSectionKind.allCases.allSatisfy { $0.span(in: .compact) == .full })
+    }
+
+    /// At medium width only the two short cards are half; the rest either fill the width already
+    /// or are made of sentences.
+    @Test func onlyTheShortCardsAreHalfAtMediumWidth() {
+        let halves = HomeSectionKind.allCases.filter { $0.span(in: .medium) == .half }
+
+        #expect(halves == [.continueReading, .islamicCalendar])
+    }
+
+    /// At wide width everything below the hero is half — except the reserved passages, which
+    /// would be two words a line.
+    @Test func everythingBuiltBelowTheHeroIsHalfAtWideWidth() {
+        let halves = HomeSectionKind.allCases.filter { $0.span(in: .wide) == .half }
+
+        #expect(halves == [.shortcuts, .continueReading, .islamicCalendar, .lastActivity])
+    }
+
+    /// A section nobody can see yet spans at every width, so shipping one cannot silently pair it
+    /// with a card somebody had settled on.
+    @Test(arguments: HomeWidthClass.allCases)
+    func noReservedSectionIsHalf(widthClass: HomeWidthClass) {
         for kind in HomeSectionKind.allCases where !kind.isAvailable {
-            #expect(!kind.canPair, "\(kind) is reserved but pairs")
+            #expect(kind.span(in: widthClass) == .full, "\(kind) is reserved but half at \(widthClass)")
         }
     }
 }

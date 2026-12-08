@@ -50,8 +50,6 @@ struct AppBreakpointDuoTests {
     /// stack to a stack with paired cards, and fourteen points is well inside the error bar on a
     /// dimension nobody has published.
     @Test func theCoverDisplayIsAStackAndStaysJustInsideTheStackTier() {
-        #expect(!AppBreakpoint.homeCardsPair(width: Self.coverWidth, isAccessibilitySize: false))
-        #expect(AppBreakpoint.homeBoardColumns(width: Self.coverWidth, isAccessibilitySize: false) == 1)
         #expect(AppBreakpoint.chapterGridColumns(width: Self.coverWidth, isAccessibilitySize: false) == 1)
         #expect(AppBreakpoint.homeWidthClass(width: Self.coverWidth, isAccessibilitySize: false) == .compact)
 
@@ -68,10 +66,8 @@ struct AppBreakpointDuoTests {
     /// This is the window, not the content. What Home and the chapter list actually measure is the
     /// detail column, which is the next test and is a different tier.
     @Test func theOpenWindowClearsTheGridsThresholdOnlyOnItsLongEdge() {
-        #expect(AppBreakpoint.homeBoardColumns(width: Self.innerLongEdge, isAccessibilitySize: false) == 2)
         #expect(AppBreakpoint.chapterGridColumns(width: Self.innerLongEdge, isAccessibilitySize: false) == 3)
 
-        #expect(AppBreakpoint.homeBoardColumns(width: Self.innerShortEdge, isAccessibilitySize: false) == 1)
         #expect(AppBreakpoint.chapterGridColumns(width: Self.innerShortEdge, isAccessibilitySize: false) == 1)
     }
 
@@ -90,12 +86,8 @@ struct AppBreakpointDuoTests {
         let short = Self.innerShortEdge - Self.sidebarIdeal  // 406
 
         #expect(AppBreakpoint.chapterGridColumns(width: long, isAccessibilitySize: false) == 1)
-        #expect(AppBreakpoint.homeBoardColumns(width: long, isAccessibilitySize: false) == 1)
-        #expect(AppBreakpoint.homeCardsPair(width: long, isAccessibilitySize: false))
 
         #expect(AppBreakpoint.chapterGridColumns(width: short, isAccessibilitySize: false) == 1)
-        #expect(AppBreakpoint.homeBoardColumns(width: short, isAccessibilitySize: false) == 1)
-        #expect(!AppBreakpoint.homeCardsPair(width: short, isAccessibilitySize: false))
 
         // Home's own classes for the same two columns: the long reading is medium, and the short
         // one is a phone — which is why D2 starts the sidebar hidden below a 700-point window.
@@ -138,9 +130,7 @@ struct AppBreakpointDuoTests {
     /// not a context that can see the type's own members.
     @Test(arguments: [466.0, 626.0, 890.0])
     func accessibilityTextCollapsesBothDuoScreens(width: CGFloat) {
-        #expect(AppBreakpoint.homeBoardColumns(width: width, isAccessibilitySize: true) == 1)
         #expect(AppBreakpoint.chapterGridColumns(width: width, isAccessibilitySize: true) == 1)
-        #expect(!AppBreakpoint.homeCardsPair(width: width, isAccessibilitySize: true))
         #expect(AppBreakpoint.homeWidthClass(width: width, isAccessibilitySize: true) == .compact)
     }
 }

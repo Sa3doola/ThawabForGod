@@ -28,8 +28,11 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
     case nextPrayer
     case shortcuts
     case continueReading
-    case lastActivity
+    /// Above `lastActivity` (redesign D3), so that in the default order it sits beside
+    /// `continueReading` and the two short cards can pair. A user with a stored arrangement keeps
+    /// theirs: only a never-customized layout is derived from this order.
     case islamicCalendar
+    case lastActivity
     case ayahOfDay
     case hadithOfDay
     case duaOfDay
@@ -50,8 +53,8 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
     /// to `true` is the one-line change that ships a reserved section.
     var isAvailable: Bool {
         switch self {
-        case .nextPrayer, .shortcuts, .continueReading, .lastActivity,
-             .islamicCalendar:
+        case .nextPrayer, .shortcuts, .continueReading, .islamicCalendar,
+             .lastActivity:
             true
         // Phase 3 and beyond: there is no verse-of-the-day corpus and no hadith of the day yet.
         case .ayahOfDay, .hadithOfDay, .duaOfDay:
@@ -59,31 +62,34 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// Whether this section reads correctly at half the width of the stack.
+    /// How much of Home's width this section takes in a given width class.
     ///
-    /// The middle breakpoint — a large phone in landscape, an iPad in a half-width Split View —
-    /// is too narrow for the two-column board and too wide for a single column of cards each as
-    /// long as a forearm. What fits there is a *pair*: two short cards side by side, with the
-    /// long ones still spanning.
+    /// The question is asked of the section rather than answered by the layout, because only the
+    /// section knows its own shape. `HomeFlowLayout` reads the answer and never second-guesses it.
     ///
-    /// So the question is asked of the section rather than answered by the layout, because only
-    /// the section knows its own shape. The continue-reading card is one line and a progress bar.
-    /// The shortcuts row is five circles that already fill the width, and recent activity is a
-    /// list whose rows are sentences — halving either produces truncation, not density.
+    /// - **Compact**: everything is full width. A phone has one column.
+    /// - **Medium**: the two short cards — continue reading and the calendar — are `half`, and pair
+    ///   when they are *adjacent* in the user's order (`HomeFlowPlan`). The shortcuts row already
+    ///   fills the width with circles, and recent activity is sentences; halving either is
+    ///   truncation, not density.
+    /// - **Wide**: everything below the hero is `half` and dealt into two columns.
     ///
-    /// The pinned section is absent on purpose: it spans at every width, for the reason
-    /// `HomeView.stack(width:)` gives.
-    var canPair: Bool {
-        switch self {
-        case .continueReading:
-            true
-        case .nextPrayer, .shortcuts, .lastActivity:
-            false
-        // The calendar card is a date, a moon and a line about what is next: it spans. The rest
-        // are reserved — a verse and a hadith are passages, and a passage at half width is a
-        // column of two words, so they will span when they land too.
-        case .islamicCalendar, .ayahOfDay, .hadithOfDay, .duaOfDay:
-            false
+    /// The pinned hero is `full` at every width: a countdown in half a column is a countdown
+    /// nobody can read across a room. The reserved sections are passages (a verse, a hadith, a
+    /// du'a), and a passage at half width is two words a line, so they span too.
+    func span(in widthClass: HomeWidthClass) -> HomeSectionSpan {
+        switch (self, widthClass) {
+        case (.nextPrayer, _), (.ayahOfDay, _), (.hadithOfDay, _), (.duaOfDay, _):
+            .full
+        case (_, .compact):
+            .full
+        case (.continueReading, .medium), (.islamicCalendar, .medium):
+            .half
+        case (.shortcuts, .medium), (.lastActivity, .medium):
+            .full
+        case (.shortcuts, .wide), (.continueReading, .wide), (.islamicCalendar, .wide),
+             (.lastActivity, .wide):
+            .half
         }
     }
 
@@ -129,11 +135,19 @@ nonisolated enum HomeSectionKind: String, CaseIterable, Codable, Sendable {
     /// for them to switch on.
     var defaultVisibility: Bool {
         switch self {
-        case .nextPrayer, .shortcuts, .continueReading, .lastActivity,
-             .islamicCalendar:
+        case .nextPrayer, .shortcuts, .continueReading, .islamicCalendar,
+             .lastActivity:
             true
         case .ayahOfDay, .hadithOfDay, .duaOfDay:
             false
         }
     }
+}
+
+/// How much of Home's width a section takes: all of it, or half — see
+/// `HomeSectionKind.span(in:)`. A `half` section pairs or joins a column only where
+/// `HomeFlowPlan` says it may; on its own it still draws full width.
+nonisolated enum HomeSectionSpan: Sendable, Equatable {
+    case full
+    case half
 }

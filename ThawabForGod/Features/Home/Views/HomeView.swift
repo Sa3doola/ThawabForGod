@@ -4,7 +4,6 @@
 //
 
 import SwiftUI
-import TipKit // `.popoverTip(_:)`; MEMBER_IMPORT_VISIBILITY means it is not re-exported
 
 /// Home: a header, and then whatever the user has arranged below it.
 ///
@@ -18,8 +17,15 @@ import TipKit // `.popoverTip(_:)`; MEMBER_IMPORT_VISIBILITY means it is not re-
 /// is fine, because SwiftUI's builder is built for exactly this and erasing them would throw away
 /// the identity that keeps each section's state across a redraw.
 ///
-/// A `LazyVStack` rather than a `VStack`, so a section scrolled off the bottom of a long
-/// arrangement is not built until it is reached.
+/// **One measurement decides the arrangement** (PLAN §3.7). Home reads its own width — the detail
+/// column on iPad and Mac, the screen on iPhone — with `onGeometryChange`, keeps it in `@State`,
+/// and derives a `HomeWidthClass` from it. Nothing caches a width anywhere else, and the size
+/// class is never consulted. A resize is the same event whether it is a rotation, a fold, a Split
+/// View or a Mac window being dragged, and it snaps: no animation goes around the class.
+///
+/// **A resize never restarts anything.** `HomeFlowLayout` is one layout type at every width, so
+/// every card keeps its identity; and the ticking `.task` hangs off this view, whose identity
+/// does not depend on the width.
 struct HomeView: View {
     let viewModel: HomeViewModel
 
@@ -45,19 +51,46 @@ struct HomeView: View {
     @Environment(\.theme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.foldOverride) private var foldOverride
+
+    /// Home's own width and, on a folding display, where its hinge is. The one measurement.
+    @State private var measure = HomeMeasure()
+
+    /// The section at the top of the viewport, so the reader's place survives a resize.
+    @State private var scrollAnchor: HomeScrollAnchor?
 
     var body: some View {
-        // The width the *cards* get, which is what decides whether this is a stack or a board —
-        // not the size class, which cannot tell an iPad in a half-width Split View from a phone.
-        // See `AppBreakpoint`.
-        GeometryReader { proxy in
-            ScrollView {
-                stack(width: proxy.size.width)
-                    .padding(AppSpacing.xl)
-                    .frame(maxWidth: measure(width: proxy.size.width), alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .center)
+        let override = foldOverride
+
+        ScrollView {
+            HomeFlowLayout(widthClass: widthClass, spacing: gap, hinge: flowHinge) {
+                HomeHeader(viewModel: viewModel)
+                    .id(HomeScrollAnchor.header)
+                    .homeSpan(.full)
+
+                ForEach(renderableSections, id: \.self) { kind in
+                    section(for: kind)
+                        .id(HomeScrollAnchor.section(kind))
+                        .homeSpan(kind.span(in: widthClass))
+                }
             }
+            .scrollTargetLayout()
+            .padding(.horizontal, margin)
+            .padding(.vertical, AppSpacing.xl)
+            .frame(maxWidth: maximumWidth)
+            .frame(maxWidth: .infinity)
         }
+        .scrollPosition(id: $scrollAnchor, anchor: .top)
+        .onGeometryChange(for: HomeMeasure.self) { proxy in
+            HomeMeasure(width: proxy.size.width, hinge: Self.hinge(in: proxy, override: override))
+        } action: { measured in
+            measure = measured
+        }
+        // A section that stops drawing (hidden, or emptied) cannot be the anchor any more.
+        .onChange(of: renderableSections) { previous, current in
+            scrollAnchor = HomeFlowPlan.anchor(scrollAnchor, from: previous, to: current)
+        }
+        .environment(\.homeWidthClass, widthClass)
         .background(theme.background)
         // "Home", not "Prayer Times": the screen stopped being only prayer times when it became
         // a stack the user arranges, and the header's greeting is what titles it now.
@@ -89,127 +122,51 @@ struct HomeView: View {
         }
     }
 
-    /// The whole arrangement: a single column, or the board.
-    ///
-    /// **The hero spans the board and everything else flows around it.** A countdown in a
-    /// half-width column on a 1024-point iPad is a countdown nobody can read from across a room,
-    /// which is the one thing this screen exists to be. `HomeLayout` guarantees the pinned
-    /// section is first and cannot be hidden, so the split is a filter rather than a search.
-    @ViewBuilder
-    private func stack(width: CGFloat) -> some View {
-        let columns = AppBreakpoint.homeBoardColumns(
-            width: width,
-            isAccessibilitySize: typeSize.isAccessibilitySize
-        )
+    // MARK: The arrangement
 
-        let pairs = AppBreakpoint.homeCardsPair(
-            width: width,
-            isAccessibilitySize: typeSize.isAccessibilitySize
-        )
+    private var widthClass: HomeWidthClass {
+        AppBreakpoint.homeWidthClass(width: measure.width, isAccessibilitySize: typeSize.isAccessibilitySize)
+    }
 
-        LazyVStack(alignment: .leading, spacing: AppSpacing.xl) {
-            HomeHeader(viewModel: viewModel)
+    private var margin: CGFloat { AppSpacing.homePageMargin(widthClass) }
 
-            if columns > 1 {
-                ForEach(pinnedSections, id: \.self) { section(for: $0) }
-                board
-            } else if pairs {
-                ForEach(pairedRows, id: \.self) { row in
-                    pairedRow(row)
-                }
-            } else {
-                ForEach(viewModel.sections, id: \.self) { section(for: $0) }
-            }
+    private var gap: CGFloat { HomeFlowPlan.cardGap(widthClass) }
+
+    private var maximumWidth: CGFloat? {
+        HomeFlowPlan.maximumContentWidth(widthClass, isAccessibilitySize: typeSize.isAccessibilitySize)
+    }
+
+    /// The hinge, moved from Home's coordinates into the flow's: the flow starts a page margin in
+    /// from Home's leading edge, plus whatever centring the content cap leaves either side.
+    private var flowHinge: HomeFlowPlan.Hinge? {
+        guard let hinge = measure.hinge, widthClass != .compact else { return nil }
+
+        let available = max(0, measure.width - 2 * margin)
+        let content = maximumWidth.map { min($0, available) } ?? available
+        let inset = (measure.width - content) / 2
+        return HomeFlowPlan.Hinge(center: hinge.center - inset, width: hinge.width)
+    }
+
+    /// A folding display's active hinge, read with **Home's own** proxy, so it comes back measured
+    /// from Home's leading edge (PLAN §3.4). Home is `FoldGeometry`'s second caller, after the
+    /// Mushaf pager. Only a hinge with a gutter counts: a display lying flat has no seam to avoid.
+    private static func hinge(in proxy: GeometryProxy, override: FoldGeometry.DebugOverride?) -> HomeFlowPlan.Hinge? {
+        guard let fold = FoldGeometry.resolve(in: proxy, override: override), fold.gutterWidth > 0 else {
+            return nil
         }
-    }
-
-    /// The middle arrangement: the stack in order, with any two adjacent pairable cards drawn
-    /// side by side.
-    ///
-    /// Pairing preserves the user's section order: it forms a row only when adjacent sections
-    /// both fit at half width.
-    private var pairedRows: [[HomeSectionKind]] {
-        var rows: [[HomeSectionKind]] = []
-
-        for kind in renderableSections {
-            // Extend the row in progress if it has room and this card can take half a width.
-            if kind.canPair,
-               var last = rows.last,
-               last.count == 1,
-               last[0].canPair {
-                last.append(kind)
-                rows[rows.count - 1] = last
-            } else {
-                rows.append([kind])
-            }
-        }
-
-        return rows
-    }
-
-    /// One row of the middle arrangement — a single card, or two sharing the width.
-    ///
-    /// `.top` alignment, because the two cards are short but not identically short: aligning
-    /// their centres would leave the shorter one floating against the taller, which reads as a
-    /// mistake rather than as a pair.
-    @ViewBuilder
-    private func pairedRow(_ row: [HomeSectionKind]) -> some View {
-        if row.count > 1 {
-            HStack(alignment: .top, spacing: AppSpacing.lg) {
-                ForEach(row, id: \.self) { kind in
-                    section(for: kind)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        } else if let kind = row.first {
-            section(for: kind)
-        }
-    }
-
-    /// Two columns of cards, dealt alternately rather than laid out in rows.
-    ///
-    /// A `LazyVGrid` would give every row the height of its tallest cell, so a short card
-    /// beside a long recent-activity list would sit above a band of nothing — which is exactly
-    /// what the design does *not* draw. Two stacks side by side is the board it does draw, and
-    /// the deal is by index so it is stable: reordering the cards moves them, but nothing moves
-    /// on its own between redraws.
-    private var board: some View {
-        HStack(alignment: .top, spacing: AppSpacing.lg) {
-            ForEach(0..<2, id: \.self) { column in
-                LazyVStack(alignment: .leading, spacing: AppSpacing.xl) {
-                    ForEach(flowingSections(in: column), id: \.self) { section(for: $0) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private var pinnedSections: [HomeSectionKind] {
-        viewModel.sections.filter(\.isPinned)
-    }
-
-    private func flowingSections(in column: Int) -> [HomeSectionKind] {
-        renderableSections
-            .filter { !$0.isPinned }
-            .enumerated()
-            .filter { $0.offset % 2 == column }
-            .map(\.element)
+        return HomeFlowPlan.Hinge(center: fold.leadingWidth + fold.gutterWidth / 2, width: fold.gutterWidth)
     }
 
     /// The arrangement, minus the sections that would draw nothing.
     ///
     /// Two sections are conditional on having something to say — "continue reading" before
-    /// anything has been read, recent activity before anything has been done — and in a single
-    /// column an empty one costs nothing, because a view that draws nothing takes no room.
+    /// anything has been read, recent activity before anything has been done. In one column an
+    /// empty one costs nothing, but beside another card it costs a hole, and an empty section as a
+    /// child of the flow would still be counted for pairing and dealing. So emptiness is resolved
+    /// here, once, before `HomeFlowPlan` plans anything.
     ///
-    /// **In any arrangement that puts cards beside each other it costs a hole.** An empty
-    /// continue-reading card can leave a blank space or a column dealt one card light. So emptiness
-    /// is resolved here, once, before the layout counts anything — rather than by each
-    /// arrangement discovering it downstream.
-    ///
-    /// The conditions are the same ones `section(for:)` applies; they are stated twice because
-    /// the alternative is a view that returns an optional and a layout that has to build it to
-    /// find out, which would defeat the `LazyVStack` above.
+    /// The conditions are the same ones `section(for:)` applies; they are stated twice because the
+    /// alternative is a layout that has to build a view to find out it is empty.
     private var renderableSections: [HomeSectionKind] {
         viewModel.sections.filter { kind in
             switch kind {
@@ -218,21 +175,6 @@ struct HomeView: View {
             default: true
             }
         }
-    }
-
-    /// How wide the content is allowed to get before it centres instead of stretching.
-    ///
-    /// Two numbers, because a board and a stack are answering different questions: one column of
-    /// cards past about 560 points is a row of very wide rows, while a two-column board wants the
-    /// room. Both still centre in whatever is left, so the Mac's window can be dragged to any
-    /// width without the content ever hanging off one edge.
-    private func measure(width: CGFloat) -> CGFloat {
-        let columns = AppBreakpoint.homeBoardColumns(
-            width: width,
-            isAccessibilitySize: typeSize.isAccessibilitySize
-        )
-
-        return columns > 1 ? AppBreakpoint.fourColumn : AppBreakpoint.contentMeasure
     }
 
     /// One section of the stack.
@@ -284,25 +226,18 @@ struct HomeView: View {
 
         case .ready(let state):
             NextPrayerCard(viewModel: viewModel, state: state, open: showPrayerTimes)
-                // Anchored to the card because the card is what the tip is about. A popover
-                // mirrors for Arabic without any help: it is positioned relative to its anchor
-                // view, which the layout direction has already moved.
-                .popoverTip(tomorrowsPrayerTip)
 
         case .unavailable:
             StatusNotice(message: l10n.string(.prayerTimesUnavailable), showsProgress: false)
         }
     }
+}
 
-    /// Built on demand rather than stored, so the copy re-resolves when the language changes —
-    /// the same reason no string on this screen is held anywhere. Rebuilding is free of
-    /// consequence because the tip's identity is its fixed `id`, not the instance.
-    private var tomorrowsPrayerTip: HomeTomorrowsPrayerTip {
-        HomeTomorrowsPrayerTip(
-            titleText: l10n.string(.tipHomeTomorrowTitle),
-            messageText: l10n.string(.tipHomeTomorrowMessage)
-        )
-    }
+/// What Home measured of itself: its width, and where a folding display's hinge runs through it.
+/// One value, so a fold and a resize arrive together and the class and the gutter never disagree.
+nonisolated private struct HomeMeasure: Equatable {
+    var width: CGFloat = 0
+    var hinge: HomeFlowPlan.Hinge?
 }
 
 /// The loading and unavailable states, which differ only by a spinner.
@@ -334,6 +269,9 @@ private struct StatusNotice: View {
 #Preview("Compact · Arabic", traits: .fixedLayout(width: 390, height: 900)) {
     HomePreviewMatrix.variants(width: 390, language: .arabic)
 }
+#Preview("Compact · dark Arabic", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390, language: .arabic, scheme: .dark)
+}
 #Preview("Medium · English", traits: .fixedLayout(width: 700, height: 900)) {
     HomePreviewMatrix.variants(width: 700)
 }
@@ -346,15 +284,6 @@ private struct StatusNotice: View {
 #Preview("Wide · Arabic", traits: .fixedLayout(width: 1100, height: 900)) {
     HomePreviewMatrix.variants(width: 1100, language: .arabic)
 }
-#Preview("Compact · dark Arabic", traits: .fixedLayout(width: 390, height: 900)) {
-    HomePreviewMatrix.variants(width: 390, language: .arabic, scheme: .dark)
-}
-#Preview("Compact · AX3", traits: .fixedLayout(width: 390, height: 900)) {
-    HomePreviewMatrix.variants(width: 390, typeSize: .accessibility3)
-}
-#Preview("Wide · AX5 Arabic", traits: .fixedLayout(width: 1100, height: 900)) {
-    HomePreviewMatrix.variants(width: 1100, language: .arabic, typeSize: .accessibility5)
-}
 #Preview("After Isha", traits: .fixedLayout(width: 390, height: 900)) {
     HomePreviewMatrix.variants(width: 390, moment: .afterIsha)
 }
@@ -363,5 +292,35 @@ private struct StatusNotice: View {
 }
 #Preview("No city", traits: .fixedLayout(width: 390, height: 900)) {
     HomePreviewMatrix.variants(width: 390, hasCity: false)
+}
+
+// The fold (PLAN §3.4), through the DEBUG override: a 24-point hinge at the middle of Home. At 626
+// the pair's gutter sits on it; at 890 the two columns divide on it. In Arabic the hinge is
+// measured from the right, so the gutter lands in the same place.
+#Preview("Fold 626 · English", traits: .fixedLayout(width: 626, height: 900)) {
+    HomePreviewMatrix.variants(width: 626)
+        .environment(\.foldOverride, HomeFoldPreview.centred)
+}
+#Preview("Fold 626 · Arabic", traits: .fixedLayout(width: 626, height: 900)) {
+    HomePreviewMatrix.variants(width: 626, language: .arabic)
+        .environment(\.foldOverride, HomeFoldPreview.centred)
+}
+#Preview("Fold 890 · English", traits: .fixedLayout(width: 890, height: 900)) {
+    HomePreviewMatrix.variants(width: 890)
+        .environment(\.foldOverride, HomeFoldPreview.centred)
+}
+#Preview("Fold 890 · Arabic", traits: .fixedLayout(width: 890, height: 900)) {
+    HomePreviewMatrix.variants(width: 890, language: .arabic)
+        .environment(\.foldOverride, HomeFoldPreview.centred)
+}
+// A hinge that would leave a column under 240 points: no gutter, the pair splits evenly.
+#Preview("Fold 626 · off-centre, even split", traits: .fixedLayout(width: 626, height: 900)) {
+    HomePreviewMatrix.variants(width: 626)
+        .environment(\.foldOverride, HomeFoldPreview.offCentre)
+}
+
+private enum HomeFoldPreview {
+    static let centred = FoldGeometry.DebugOverride(axis: .vertical, argument: "0.5,24")
+    static let offCentre = FoldGeometry.DebugOverride(axis: .vertical, argument: "0.3,24")
 }
 #endif

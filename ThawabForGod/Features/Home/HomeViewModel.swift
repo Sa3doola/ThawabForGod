@@ -222,8 +222,8 @@ final class HomeViewModel {
     ///   - calculation: the shared calculation choices. Not a plain `CalculationConfig`, because
     ///     Settings can change it while this screen is alive.
     ///   - hijriDates: the Hijri conversion and the events table.
-    ///   - tips: where TipKit's rule inputs are reported. Behind a protocol so this type never
-    ///     imports TipKit and its tests never open a datastore.
+    ///   - tips: where TipKit's rule inputs are reported — one donation per appearance. Behind a
+    ///     protocol so this type never imports TipKit and its tests never open a datastore.
     ///   - getLayout: which sections this user wants, in what order.
     ///   - clock: the time, and the heartbeat. Injected so tests can place themselves at any
     ///     moment of the day *and* step the countdown without sleeping — see `ClockService`.
@@ -532,19 +532,39 @@ final class HomeViewModel {
                     // thing here that can need a *second* day's times, and a bar that cannot be
                     // anchored is a bar drawn empty — not a card that fails to appear.
                     previous: try? previousPrayer(at: instant, in: zone),
-                    timeZone: timeZone
+                    timeZone: timeZone,
+                    stripSchedule: stripSchedule(for: schedule, upcoming: upcoming, in: zone)
                 )
             )
             countdown = max(0, upcoming.date.timeIntervalSince(instant))
-            // Reported here rather than read by the tip, so eligibility is a plain flag and
-            // TipKit never learns what a prayer schedule is.
-            tips.countingDownToTomorrow(upcoming.isTomorrow)
         } catch {
             phase = .unavailable
             night = nil
             countdown = 0
-            tips.countingDownToTomorrow(false)
         }
+    }
+
+    /// The day the hero's six markers draw (redesign P1, PLAN §3.8): today's, except between Isha
+    /// and the place's midnight, when the countdown is for the next day's Fajr and the strip turns
+    /// over with it — the next civil day's six, on the place's clock, never the device's.
+    ///
+    /// Read as *the day containing the upcoming Fajr*, so the place's calendar does the stepping
+    /// and the answer is the same day `tick()` will roll `schedule` onto at midnight: the strip
+    /// does not visibly change then. A next day whose six cannot all be computed (a polar day)
+    /// leaves today's strip, which is how it has always looked after Isha. The night is not read
+    /// from here: tonight stays tonight's throughout.
+    private func stripSchedule(
+        for schedule: PrayerSchedule,
+        upcoming: UpcomingPrayer,
+        in zone: TimeZone?
+    ) -> PrayerSchedule {
+        guard upcoming.isTomorrow,
+              let next = try? self.schedule(at: upcoming.date, in: zone),
+              next.day != schedule.day,
+              next.times.count == schedule.times.count else {
+            return schedule
+        }
+        return next
     }
 
     // `nil` is "no zone of its own": the zone-less calls, as before places had zones.

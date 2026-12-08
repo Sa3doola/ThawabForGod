@@ -13,18 +13,6 @@ import Testing
 /// of them can be pinned here instead.
 struct AppBreakpointTests {
 
-    // MARK: Home
-
-    @Test(arguments: [320.0, 393.0, 480.0, 639.0, 699.0])
-    func homeIsOneColumnBelowTheBoardThreshold(width: CGFloat) {
-        #expect(AppBreakpoint.homeBoardColumns(width: width, isAccessibilitySize: false) == 1)
-    }
-
-    @Test(arguments: [700.0, 1024.0, 1280.0, 2000.0])
-    func homeBecomesABoardAtTheBoardThreshold(width: CGFloat) {
-        #expect(AppBreakpoint.homeBoardColumns(width: width, isAccessibilitySize: false) == 2)
-    }
-
     // MARK: The chapter grid
 
     @Test func theChapterListIsAListUntilItIsAGrid() {
@@ -46,7 +34,6 @@ struct AppBreakpointTests {
     /// because the rule is stated once in the design and has to hold in each place separately.
     @Test(arguments: [400.0, 700.0, 1024.0, 1400.0, 3000.0])
     func accessibilityTextCollapsesEveryGridAtEveryWidth(width: CGFloat) {
-        #expect(AppBreakpoint.homeBoardColumns(width: width, isAccessibilitySize: true) == 1)
         #expect(AppBreakpoint.chapterGridColumns(width: width, isAccessibilitySize: true) == 1)
         #expect(AppBreakpoint.homeWidthClass(width: width, isAccessibilitySize: true) == .compact)
     }
@@ -56,39 +43,6 @@ struct AppBreakpointTests {
     @Test func theDayStripCollapsesToAGridRatherThanAList() {
         #expect(AppBreakpoint.dayStripColumns(isAccessibilitySize: false) == 6)
         #expect(AppBreakpoint.dayStripColumns(isAccessibilitySize: true) == 3)
-    }
-
-    // MARK: The middle tier
-
-    /// The tier the design puts between one column and the board: still a single column, but
-    /// with the short cards paired. A phone in landscape and a half-width iPad Split View both
-    /// land here.
-    @Test func cardsPairOnlyBetweenTheirOwnThresholdAndTheBoard() {
-        #expect(!AppBreakpoint.homeCardsPair(width: 400, isAccessibilitySize: false))
-        #expect(AppBreakpoint.homeCardsPair(width: 480, isAccessibilitySize: false))
-        #expect(AppBreakpoint.homeCardsPair(width: 640, isAccessibilitySize: false))
-        // At the board's threshold the pairing stops, because the whole stack takes over.
-        #expect(!AppBreakpoint.homeCardsPair(width: 700, isAccessibilitySize: false))
-        #expect(!AppBreakpoint.homeCardsPair(width: 1_200, isAccessibilitySize: false))
-    }
-
-    /// The two arrangements are exclusive: no width may both pair cards and lay out a board, or
-    /// a card would be claimed by two layouts at once.
-    @Test func pairingAndTheBoardNeverOverlap() {
-        for width in stride(from: CGFloat(320), through: 1_400, by: 20) {
-            let pairs = AppBreakpoint.homeCardsPair(width: width, isAccessibilitySize: false)
-            let board = AppBreakpoint.homeBoardColumns(width: width, isAccessibilitySize: false) > 1
-
-            #expect(!(pairs && board), "both at \(width)pt")
-        }
-    }
-
-    /// The accessibility size outranks the width here as it does everywhere else — two columns
-    /// of enormous text is two columns of truncation.
-    @Test func anAccessibilitySizeUnpairsAtEveryWidth() {
-        for width in stride(from: CGFloat(320), through: 1_400, by: 20) {
-            #expect(!AppBreakpoint.homeCardsPair(width: width, isAccessibilitySize: true))
-        }
     }
 
     // MARK: Ordering

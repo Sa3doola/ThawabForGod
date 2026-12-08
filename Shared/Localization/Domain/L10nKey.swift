@@ -763,8 +763,6 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
 
     // MARK: Tips
 
-    case tipHomeTomorrowTitle = "tip_home_tomorrow_title"
-    case tipHomeTomorrowMessage = "tip_home_tomorrow_message"
     case tipOnboardingMethodTitle = "tip_onboarding_method_title"
     case tipOnboardingMethodMessage = "tip_onboarding_method_message"
     case tipHomeHijriTitle = "tip_home_hijri_title"

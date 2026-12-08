@@ -283,6 +283,60 @@ struct HomeViewModelTests {
         #expect(state.isCurrent(.isha))
     }
 
+    /// Redesign P1: after Isha the strip turns over with the countdown — tomorrow's six, with
+    /// tomorrow's Fajr the filled tile — while the schedule (and so the night) stays today's.
+    @Test func afterIshaTheStripShowsTomorrowsSixWithFajrNext() throws {
+        let (viewModel, _) = makeViewModel(at: PrayerTimeFixtures.instant(today, hour: 22))
+
+        viewModel.refresh()
+        let state = try ready(viewModel)
+
+        #expect(state.schedule.day == today)
+        #expect(state.stripSchedule == PrayerTimeFixtures.schedule(on: tomorrow))
+        #expect(state.stripShowsNextDay)
+        #expect(state.stripMarker(for: .fajr) == .next)
+        for prayer in Prayer.allCases where prayer != .fajr {
+            #expect(state.stripMarker(for: prayer) == .ahead, "\(prayer)")
+        }
+    }
+
+    /// Before Isha the strip is today's, with the usual next, current and passed markers.
+    @Test func duringTheDayTheStripIsTodays() throws {
+        let (viewModel, _) = makeViewModel(at: PrayerTimeFixtures.instant(today, hour: 13))
+
+        viewModel.refresh()
+        let state = try ready(viewModel)
+
+        #expect(state.stripSchedule == state.schedule)
+        #expect(!state.stripShowsNextDay)
+        #expect(state.stripMarker(for: .fajr) == .passed)
+        #expect(state.stripMarker(for: .dhuhr) == .current)
+        #expect(state.stripMarker(for: .asr) == .next)
+        #expect(state.stripMarker(for: .isha) == .ahead)
+    }
+
+    /// A next day whose six cannot all be computed keeps today's strip with nothing filled — how
+    /// it has always looked after Isha — while the countdown to its Fajr still runs.
+    @Test func afterIshaWithTomorrowIncompleteTheStripKeepsTodaysSix() throws {
+        let fajrOnly = PrayerSchedule(
+            day: tomorrow,
+            times: [PrayerTime(prayer: .fajr, date: PrayerTimeFixtures.instant(tomorrow, hour: 5))]
+        )
+        let (viewModel, _) = makeViewModel(
+            at: PrayerTimeFixtures.instant(today, hour: 22),
+            schedules: [today: PrayerTimeFixtures.schedule(on: today), tomorrow: fajrOnly]
+        )
+
+        viewModel.refresh()
+        let state = try ready(viewModel)
+
+        #expect(state.stripSchedule == state.schedule)
+        #expect(state.upcoming.isTomorrow)
+        #expect(viewModel.countdown == 7 * 3600)
+        #expect(state.times.allSatisfy { state.stripMarker(for: $0.prayer) != .next })
+        #expect(state.stripMarker(for: .isha) == .current)
+    }
+
     @Test func beforeFajrNothingIsCurrentAndFajrIsNext() throws {
         let (viewModel, _) = makeViewModel(at: PrayerTimeFixtures.instant(today, hour: 3))
 
@@ -489,41 +543,6 @@ struct HomeViewModelTests {
         await task.value
 
         #expect(tips.opens == 1)
-    }
-
-    @Test func refreshingReportsThatTheCountdownIsWithinToday() {
-        let tips = SpyHomeTipReporter()
-        let (viewModel, _) = makeViewModel(at: PrayerTimeFixtures.instant(today, hour: 13), tips: tips)
-
-        viewModel.refresh()
-
-        #expect(tips.isCountingDownToTomorrow == false)
-    }
-
-    /// The other half of the tip's eligibility: it may only appear while the headline really
-    /// is pointing at tomorrow.
-    @Test func afterIshaTheRolloverIsReported() {
-        let tips = SpyHomeTipReporter()
-        let (viewModel, _) = makeViewModel(at: PrayerTimeFixtures.instant(today, hour: 22), tips: tips)
-
-        viewModel.refresh()
-
-        #expect(tips.isCountingDownToTomorrow == true)
-    }
-
-    /// A day that could not be computed has no headline to explain, so the flag must come back
-    /// down rather than keep a stale `true` from the last successful refresh.
-    @Test func anUnavailableDayClearsTheRollover() {
-        let tips = SpyHomeTipReporter()
-        let (viewModel, _) = makeViewModel(
-            at: PrayerTimeFixtures.instant(today, hour: 22),
-            failure: .notComputable(today),
-            tips: tips
-        )
-
-        viewModel.refresh()
-
-        #expect(tips.isCountingDownToTomorrow == false)
     }
 
     // MARK: The heartbeat
@@ -887,4 +906,138 @@ struct HomeViewModelTests {
 
         #expect(viewModel.recentActivities.isEmpty)
     }
+
+    // MARK: After Isha on the place's clock (PLAN §3.8)
+
+    /// Cairo picked on a phone in London, winter: Cairo is two hours ahead. Every instant below is
+    /// built on Cairo's clock and read back on it, so the day boundaries under test are the
+    /// place's, never the device's.
+    private nonisolated enum CairoOnLondon {
+        static let cairo = TimeZone(identifier: "Africa/Cairo")!
+        static let london = TimeZone(identifier: "Europe/London")!
+        static let place = ManualPlace(
+            coordinates: Coordinates(latitude: 30.0444, longitude: 31.2357),
+            name: "Cairo",
+            timeZoneID: "Africa/Cairo"
+        )
+
+        static func day(_ day: Int) -> Date {
+            Calendar.gregorian(in: cairo).date(from: DateComponents(year: 2026, month: 1, day: day))!
+        }
+
+        static func at(_ day: Int, _ hour: Int, _ minute: Int = 0, _ second: Int = 0) -> Date {
+            Calendar.gregorian(in: cairo).date(
+                from: DateComponents(year: 2026, month: 1, day: day, hour: hour, minute: minute, second: second)
+            )!
+        }
+
+        /// Fixed Cairo-local times, so Isha is 19:30 on Cairo's clock every day. The night is
+        /// tied to its own day, so "tonight" and "last night" are told apart by value.
+        static func schedule(on day: Int) -> PrayerSchedule {
+            let hours: [(Prayer, Int, Int)] = [
+                (.fajr, 5, 0), (.sunrise, 6, 30), (.dhuhr, 12, 0),
+                (.asr, 15, 30), (.maghrib, 18, 0), (.isha, 19, 30),
+            ]
+            return PrayerSchedule(
+                day: Self.day(day),
+                times: hours.map { PrayerTime(prayer: $0.0, date: at(day, $0.1, $0.2)) },
+                night: NightTimes(middleOfNight: at(day, 23, 45), lastThirdOfNight: at(day + 1, 1, 50))
+            )
+        }
+    }
+
+    /// Serves Cairo's days, keyed on Cairo's calendar — the zone the use case passes for a manual
+    /// place with a zone. Days not prepared are uncomputable.
+    private nonisolated struct CairoRepository: PrayerTimeRepositoring {
+        let days: [Int]
+
+        func schedule(for coordinates: Coordinates, date: Date, config: CalculationConfig,
+                      in timeZone: TimeZone) throws -> PrayerSchedule {
+            let calendar = Calendar.gregorian(in: timeZone)
+            let day = calendar.component(.day, from: date)
+            guard days.contains(day) else { throw PrayerTimeError.notComputable(date) }
+            return CairoOnLondon.schedule(on: day)
+        }
+    }
+
+    private func cairoHome(at now: Date, days: [Int] = [14, 15, 16, 17]) -> (HomeViewModel, TestClock) {
+        let clock = TestClock(now)
+        let london = Calendar.gregorian(in: CairoOnLondon.london)
+        let viewModel = HomeViewModel(
+            useCase: GetPrayerScheduleUseCase(repository: CairoRepository(days: days), calendar: london),
+            getLayout: HomeLayoutFixtures.getLayout(),
+            coordinates: CairoOnLondon.place.coordinates,
+            prayerLocation: { .manual(CairoOnLondon.place) },
+            hijriDates: StubHijriDateService(),
+            calculation: CalculationSettings(config: .default, settingsStore: InMemorySettingsStore()),
+            tips: SpyHomeTipReporter(),
+            clock: clock,
+            calendar: london
+        )
+        return (viewModel, clock)
+    }
+
+    /// The premise: at Cairo's midnight it is still the previous evening in London, so a strip
+    /// that turned over on the device's clock would turn over at the wrong moment.
+    @Test func cairoMidnightIsTheEveningBeforeInLondon() {
+        let midnight = CairoOnLondon.at(16, 0)
+
+        #expect(Calendar.gregorian(in: CairoOnLondon.london).component(.day, from: midnight) == 15)
+    }
+
+    /// Isha + 1 s, 23:59, 00:00 and 02:00, all on Cairo's clock, driven by the heartbeat as the
+    /// screen drives it. The strip is the 16th's six from the first instant and never changes;
+    /// the night is the 15th's — tonight's — throughout.
+    @Test func afterIshaTheStripTurnsOverOnThePlacesClockAndNothingChangesAtMidnight() throws {
+        let (viewModel, clock) = cairoHome(at: CairoOnLondon.at(15, 19, 30, 1))
+        let tonight = CairoOnLondon.schedule(on: 15).night
+        let nextDay = CairoOnLondon.schedule(on: 16)
+
+        viewModel.refresh()
+        var state = try ready(viewModel)
+        #expect(state.schedule.day == CairoOnLondon.day(15))
+        #expect(state.upcoming.isTomorrow)
+        #expect(state.stripSchedule == nextDay)
+        #expect(state.stripMarker(for: .fajr) == .next)
+        #expect(viewModel.night == tonight)
+
+        clock.move(to: CairoOnLondon.at(15, 23, 59))
+        viewModel.tick()
+        state = try ready(viewModel)
+        #expect(state.schedule.day == CairoOnLondon.day(15))
+        #expect(state.stripSchedule == nextDay)
+        #expect(state.stripMarker(for: .fajr) == .next)
+        #expect(viewModel.night == tonight)
+
+        // Cairo's midnight — 22:00 in London. The schedule rolls onto the same day the strip was
+        // already showing, so the strip and its marker are unchanged.
+        clock.move(to: CairoOnLondon.at(16, 0))
+        viewModel.tick()
+        state = try ready(viewModel)
+        #expect(state.schedule.day == CairoOnLondon.day(16))
+        #expect(state.stripSchedule == nextDay)
+        #expect(!state.stripShowsNextDay)
+        #expect(state.stripMarker(for: .fajr) == .next)
+        #expect(viewModel.night == tonight)
+
+        clock.move(to: CairoOnLondon.at(16, 2))
+        viewModel.tick()
+        state = try ready(viewModel)
+        #expect(state.stripSchedule == nextDay)
+        #expect(state.stripMarker(for: .fajr) == .next)
+        #expect(viewModel.night == tonight)
+        #expect(viewModel.countdown == 3 * 3600)
+    }
+
+    /// Tomorrow uncomputable on Cairo's clock. The countdown needs tomorrow's Fajr, so with no
+    /// next day at all there is no countdown either — the unavailable state, as before the
+    /// redesign; the strip's own fallback (today's six) is the partial-day case above.
+    @Test func afterIshaWithNoNextDayIsUnavailable() {
+        let (viewModel, _) = cairoHome(at: CairoOnLondon.at(15, 19, 30, 1), days: [14, 15])
+
+        viewModel.refresh()
+
+        #expect(viewModel.phase == .unavailable)
+    }
 }
+

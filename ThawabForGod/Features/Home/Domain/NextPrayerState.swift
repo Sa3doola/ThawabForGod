@@ -36,18 +36,33 @@ nonisolated struct NextPrayerState: Equatable, Sendable {
     /// place. Carried with the times so a view that draws one cannot draw it on the wrong clock.
     let timeZone: TimeZone
 
+    /// The day the hero's six markers draw: `schedule`, except after Isha (redesign P1).
+    ///
+    /// From Isha until the place's midnight the countdown is for the next civil day's Fajr, and a
+    /// strip of today's six — every one of them behind us — under it is a widget lying about the
+    /// day. So the strip turns over with the countdown and shows the **next** day's six, with its
+    /// Fajr as the next marker: the widget's rule (`NextPrayerTimeline`). At midnight the schedule
+    /// itself rolls over to that same day, so nothing visibly changes. The night's two divisions
+    /// stay on `schedule` throughout — the coming night is tonight's, whichever day the strip shows.
+    ///
+    /// `schedule` again when the next day's six could not all be computed (a polar day), which is
+    /// how the strip has always looked after Isha: today's six, nothing picked out.
+    let stripSchedule: PrayerSchedule
+
     init(
         schedule: PrayerSchedule,
         currentPrayer: Prayer?,
         upcoming: UpcomingPrayer,
         previous: PassedPrayer?,
-        timeZone: TimeZone = .autoupdatingCurrent
+        timeZone: TimeZone = .autoupdatingCurrent,
+        stripSchedule: PrayerSchedule? = nil
     ) {
         self.schedule = schedule
         self.currentPrayer = currentPrayer
         self.upcoming = upcoming
         self.previous = previous
         self.timeZone = timeZone
+        self.stripSchedule = stripSchedule ?? schedule
     }
 
     // MARK: The day's entries
@@ -83,6 +98,42 @@ nonisolated struct NextPrayerState: Equatable, Sendable {
         }
 
         return subject <= current
+    }
+
+    // MARK: The strip
+
+    /// How one of the strip's markers is drawn.
+    enum DayMarker: Equatable, Sendable {
+        /// The one being counted down to: a filled tile.
+        case next
+        /// The one whose window is open: a tinted tile.
+        case current
+        /// Behind us: dimmed.
+        case passed
+        /// Still to come.
+        case ahead
+    }
+
+    /// The six markers the strip draws, in order.
+    var stripTimes: [PrayerTime] { stripSchedule.times }
+
+    /// Whether the strip has turned over to the next day's six (after Isha).
+    var stripShowsNextDay: Bool { stripSchedule.day != schedule.day }
+
+    /// How the strip draws `prayer`.
+    ///
+    /// On the next day's six only the countdown's own Fajr is picked out — nothing in a day that
+    /// has not started is current or behind us. On today's six: the next marker, then the open
+    /// window, then what has passed. After Isha with no next day to show, that leaves Isha current
+    /// and nothing next, because today's Fajr is not the one being counted down to.
+    func stripMarker(for prayer: Prayer) -> DayMarker {
+        if stripShowsNextDay {
+            return upcoming.isTomorrow && upcoming.prayer == prayer ? .next : .ahead
+        }
+        if isUpcoming(prayer) { return .next }
+        if isCurrent(prayer) { return .current }
+        if hasPassed(prayer) { return .passed }
+        return .ahead
     }
 
     // MARK: The progress bar
