@@ -14,8 +14,11 @@ import SwiftUI
 /// measures and places. Each child says how wide it wants to be with `.homeSpan(_:)`.
 ///
 /// **Source order is reading order.** Children are placed in the order they are declared, at every
-/// width, so VoiceOver reads the page in the user's order whether it is drawn as one column or two.
-/// The old board read column one and then column two — 1, 3, 5, 2, 4.
+/// width. The old board read column one and then column two — 1, 3, 5, 2, 4. Placement alone does
+/// not set VoiceOver's order, though: SwiftUI orders loose elements by position, which at wide
+/// read a short right-hand card before the taller left-hand one beside it. `HomeView` therefore
+/// makes each child a container ranked by its place (`homeReadingPosition`), and T13's UI test
+/// holds the order on an iPhone upright and an iPad in landscape.
 ///
 /// **Identity survives a class change.** The layout's *type* is the same at every width; only its
 /// properties change, so SwiftUI keeps every child — a card is moved, never rebuilt, and the
@@ -26,7 +29,8 @@ import SwiftUI
 /// **Scroll position.** `HomeView` puts `.scrollTargetLayout()` on this container and binds
 /// `.scrollPosition(id:anchor: .top)` to a `HomeScrollAnchor`, the ID every direct child carries
 /// (`.header`, then `.section(kind)` for the hero and each section). That is the mechanism that
-/// shipped (PLAN §3.7 rule 4). If T13's rotation test shows iOS 17 not registering a custom
+/// shipped (PLAN §3.7 rule 4). T13's rotation test passes with it on an iPad on iOS 18.6, the
+/// oldest runtime installed here; iOS 17 itself is unchecked. If it ever fails to register a custom
 /// layout's children as scroll targets, the documented fallback is a `ScrollViewReader` calling
 /// `scrollTo(anchor, anchor: .top)` from `onChange(of: widthClass)`.
 ///

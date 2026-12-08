@@ -135,6 +135,9 @@ struct PrayerHeroHeadline: View {
             }
         }
         .accessibilityElement(children: .combine)
+        // Its own name. A combined element otherwise takes its children's identifier, and two
+        // elements answering to `home.nextPrayer.time` broke the prayer-times smoke test.
+        .accessibilityIdentifier("home.nextPrayer.headline")
     }
 
     private var eyebrow: String {
@@ -182,6 +185,7 @@ struct NextPrayerCountdown: View {
             .accessibilityLabel(spokenRemaining)
             .contentTransition(.numericText())
             .accessibilityAddTraits(.updatesFrequently)
+            .accessibilityIdentifier("home.nextPrayer.countdown")
             .animation(.snappy, value: viewModel.countdown)
     }
 

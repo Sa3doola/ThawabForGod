@@ -67,11 +67,13 @@ struct HomeView: View {
         ScrollView {
             HomeFlowLayout(widthClass: widthClass, spacing: gap, hinge: flowHinge) {
                 HomeHeader(viewModel: viewModel)
+                    .homeReadingPosition(0, identifier: "home.header")
                     .id(HomeScrollAnchor.header)
                     .homeSpan(.full)
 
                 ForEach(renderableSections, id: \.self) { kind in
                     section(for: kind)
+                        .homeReadingPosition(readingPosition(of: kind), identifier: "home.section.\(kind.rawValue)")
                         .id(HomeScrollAnchor.section(kind))
                         .homeSpan(kind.span(in: widthClass))
                 }
@@ -190,6 +192,11 @@ struct HomeView: View {
         }
     }
 
+    /// Where a section is read, counting the date row as 0 and the hero as 1.
+    private func readingPosition(of kind: HomeSectionKind) -> Int {
+        (renderableSections.firstIndex(of: kind) ?? renderableSections.count) + 1
+    }
+
     /// One section of the stack.
     ///
     /// Every case of `HomeSectionKind` is answered here, including the reserved ones — which are
@@ -260,6 +267,30 @@ struct HomeView: View {
     private func openCustomization() {
         HomeCustomizeTip(titleText: "", messageText: "").invalidate(reason: .actionPerformed)
         customize()
+    }
+}
+
+private extension View {
+    /// Groups one of the flow's children for VoiceOver and fixes its place in the reading order.
+    ///
+    /// **Why.** `HomeFlowLayout` places its children in source order, but SwiftUI did not read them
+    /// in that order: with the sections' elements loose in the scroll view, it ordered them by
+    /// where they are drawn. In one column the two agree. At wide the sections are dealt into two
+    /// columns, and a short card in the right column sits above a taller one in the left — so
+    /// Recent activity's heading, fourth in the reader's order, was read before the calendar,
+    /// third, and its rows after it (found by T13's UI test on an iPad in landscape).
+    ///
+    /// Making each child a container keeps its elements together, and on iOS 18 that alone put
+    /// the containers back in source order. That ordering is SwiftUI's and undocumented, so the
+    /// rank is stated as well: a higher priority is read first, hence the negation. T13 checked
+    /// that the priority is what decides — inverted, it reverses the page.
+    ///
+    /// The identifier is on the container, after `.contain`, so it names the section and is not
+    /// inherited by the controls inside it.
+    func homeReadingPosition(_ position: Int, identifier: String) -> some View {
+        accessibilityElement(children: .contain)
+            .accessibilitySortPriority(-Double(position))
+            .accessibilityIdentifier(identifier)
     }
 }
 
