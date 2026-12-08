@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// Home's chrome: who is being greeted, what day it is, and anything the calendar marks on it.
+/// Home's first content row: the civil date and anything the calendar marks on it.
 ///
 /// **Not a section.** Everything below it is ordered and hideable by the user; this is the
 /// screen's own frame and is neither. It sits outside the `LazyVStack`'s section loop for that
@@ -19,12 +19,10 @@ struct HomeHeader: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(l10n.string(viewModel.greeting.labelKey))
-                .appFont(.title2, weight: .bold)
-                .foregroundStyle(theme.textPrimary)
-
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            #if os(iOS)
             DateLine(date: viewModel.currentDate, timeZone: viewModel.timeZone)
+            #endif
 
             ForEach(viewModel.todaysEvents) { event in
                 IslamicEventBadge(event: event)
@@ -100,7 +98,7 @@ struct IslamicEventBadge: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
             Text(l10n.string(event.nameKey))
                 .appFont(.subheadline, weight: .semibold)
                 .foregroundStyle(theme.accent)
@@ -113,8 +111,8 @@ struct IslamicEventBadge: View {
         }
         // Leading and trailing, never left and right — which is what mirrors the badge for
         // Arabic without a second layout.
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.accent.opacity(0.12), in: .rect(cornerRadius: AppRadius.md))
         .accessibilityElement(children: .combine)
@@ -124,7 +122,7 @@ struct IslamicEventBadge: View {
 #Preview {
     let settingsStore = InMemorySettingsStore()
 
-    VStack(alignment: .leading, spacing: 20) {
+    VStack(alignment: .leading, spacing: AppSpacing.xl) {
         HijriDateLabel(date: HijriDate(day: 10, month: .muharram, year: 1447))
 
         IslamicEventBadge(

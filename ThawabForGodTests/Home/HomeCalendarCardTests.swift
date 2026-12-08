@@ -74,11 +74,12 @@ struct HomeCalendarCardTests {
 
     // MARK: The shortcut
 
-    @Test func theCalendarShortcutIsInTheDefaultSetAndOpensTheCalendar() {
+    /// Offered but off by default since redesign T8: the card is already Home's way in (P7).
+    @Test func theCalendarShortcutIsOfferedButHiddenByDefaultAndOpensTheCalendar() {
         let layout = HomeLayout.default
 
-        #expect(layout.visibleShortcuts.contains(.islamicCalendar))
-        #expect(layout.visibleShortcuts.count <= HomeLayout.maximumVisibleShortcuts)
+        #expect(!layout.visibleShortcuts.contains(.islamicCalendar))
+        #expect(layout.editableShortcuts.map(\.shortcut).contains(.islamicCalendar))
         #expect(HomeShortcut.islamicCalendar.route == .hijriCalendar(selecting: nil))
     }
 

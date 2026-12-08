@@ -17,37 +17,27 @@ struct ContinueReadingSection: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Button {
-            open(.quranContinue)
-        } label: {
+        HomeCard(
+            eyebrow: l10n.string(.quranContinueReading),
+            accessibilityHint: l10n.string(.quranContinueReading),
+            action: { open(.quranContinue) }
+        ) {
             HStack(spacing: AppSpacing.md) {
                 Image(systemName: "book")
                     .appFont(.footnote, weight: .semibold)
                     .foregroundStyle(theme.accent)
-                    .frame(width: 32, height: 32)
+                    .frame(width: AppSpacing.xxl, height: AppSpacing.xxl)
                     .background(theme.accent.opacity(0.12), in: .circle)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(l10n.string(.quranContinueReading))
-                        .appFont(.footnote)
-                        .foregroundStyle(theme.textSecondary)
-
-                    Text(place)
-                        .appFont(.headline)
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-
-                Spacer(minLength: 8)
+                Text(place)
+                    .appFont(.headline)
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .appCard()
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("home.continueReading")
     }
 
@@ -55,6 +45,6 @@ struct ContinueReadingSection: View {
     private var place: String {
         let verse = "\(l10n.string(.quranVerseLabel)) \(l10n.string(reading.reference.verse, grouped: false))"
         guard let name = reading.surahName else { return verse }
-        return "\(name) — \(verse)"
+        return l10n.string(.homeReadingPlace, name, verse)
     }
 }

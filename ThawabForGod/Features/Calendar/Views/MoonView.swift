@@ -72,12 +72,33 @@ struct MoonView: View {
     /// The terminator's soft edge, as a fraction of the radius.
     private static let feather = 0.035
 
+    /// Below this lit fraction the disc is all earthshine, which on a night ground is a black
+    /// hole rather than a moon (redesign P10). So the limb is drawn as well.
+    static let limbThreshold = 0.03
+
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         if Self.hasTexture {
             drawPhotograph(in: &context, size: size)
         } else {
             drawIllustration(in: &context, size: size)
         }
+        if illuminatedFraction < Self.limbThreshold {
+            drawLimb(in: &context, size: size)
+        }
+    }
+
+    /// The new moon's outline: a thin ring in the ramp's ink, so the reader sees a moon that is
+    /// dark rather than a hole where one should be. On top of the disc, so the photograph and the
+    /// illustration both get it.
+    private func drawLimb(in context: inout GraphicsContext, size: CGSize) {
+        let radius = min(size.width, size.height) / 2
+        let lineWidth = max(1, radius * 0.05)
+        let inset = lineWidth / 2
+        let rect = CGRect(x: size.width / 2 - radius + inset, y: size.height / 2 - radius + inset,
+                          width: (radius - inset) * 2, height: (radius - inset) * 2)
+        context.stroke(Path(ellipseIn: rect),
+                       with: .color(theme.onDayRamp.textPrimary.opacity(0.45)),
+                       lineWidth: lineWidth)
     }
 
     /// The photograph as a disc, with the unlit part darkened to earthshine along the terminator.
@@ -203,5 +224,21 @@ struct MoonView: View {
         .padding()
     }
     .background(.black)
+    .environment(\.theme, .fallback)
+}
+
+#Preview("New-moon limb: 0 %, 2 %, 50 %, 100 %") {
+    HStack(spacing: AppSpacing.lg) {
+        ForEach([0.0, 0.02, 0.5, 1.0], id: \.self) { fraction in
+            VStack(spacing: AppSpacing.sm) {
+                MoonView(illuminatedFraction: fraction, isWaxing: true,
+                         accessibilityText: "")
+                    .frame(width: 56, height: 56)
+                Text(verbatim: "\(Int(fraction * 100)) %").font(.caption2).foregroundStyle(.white)
+            }
+        }
+    }
+    .padding()
+    .background { DayRampBackground(stop: DayRamp.stop(for: .isha), showsGlow: false) }
     .environment(\.theme, .fallback)
 }

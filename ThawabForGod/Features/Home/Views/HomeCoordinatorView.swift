@@ -12,12 +12,7 @@ import SwiftUI
 /// one of their own — nesting `NavigationStack`s breaks the back gesture and the toolbar both.
 /// Each feature's list pushes its own second level into this same stack for the same reason.
 ///
-/// **The toolbar is no longer a holding pattern.** The tab bar took the two things that had
-/// outgrown it — the adhkar and, on iOS, Settings — so what is left here is what genuinely
-/// belongs in a toolbar: the Qibla, a glance rather than a session, and a small Library menu for
-/// the tasbih and the 99 names. Both are visits that end by coming back to Home, which is exactly
-/// what a push means and a tab does not. A screen that the user would want to *return* to,
-/// finding it where they left it, belongs in `AppTab` instead.
+/// Home's own toolbar belongs to `HomeView`, while this host owns pushes and the settings sheet.
 struct HomeCoordinatorView: View {
     @Bindable var coordinator: HomeCoordinator
     let viewModel: HomeViewModel
@@ -44,8 +39,6 @@ struct HomeCoordinatorView: View {
     let calendarViewModel: HijriCalendarViewModel
     let moonDetailViewModel: MoonDetailViewModel
 
-    @Environment(LocalizationManager.self) private var l10n
-
     var body: some View {
         NavigationStack(path: $coordinator.path) {
             HomeView(
@@ -53,9 +46,9 @@ struct HomeCoordinatorView: View {
                 open: open,
                 showPrayerTimes: { coordinator.show(.todayPrayerTimes) },
                 customize: { coordinator.show(.customize) },
+                showPrayerSettings: { coordinator.isShowingPrayerSettings = true },
                 calendar: calendarViewModel
             )
-//                .toolbar { toolbar }
                 .navigationDestination(for: HomeCoordinator.Destination.self, destination: destination)
         }
         .sheet(isPresented: $coordinator.isShowingPrayerSettings) {
@@ -74,76 +67,51 @@ struct HomeCoordinatorView: View {
 
     @ViewBuilder
     private func destination(_ destination: HomeCoordinator.Destination) -> some View {
-        switch destination {
-        case .qibla:
-            QiblaView(viewModel: qiblaViewModel, coordinator: qiblaCoordinator)
+        Group {
+            switch destination {
+            case .qibla:
+                QiblaView(viewModel: qiblaViewModel, coordinator: qiblaCoordinator)
 
-        case .tasbih:
-            TasbihPresetListView(viewModel: tasbihViewModel, coordinator: tasbihCoordinator)
+            case .tasbih:
+                TasbihPresetListView(viewModel: tasbihViewModel, coordinator: tasbihCoordinator)
 
-        case .names:
-            NamesGridView(viewModel: namesViewModel, coordinator: namesCoordinator)
+            case .names:
+                NamesGridView(viewModel: namesViewModel, coordinator: namesCoordinator)
 
-        case .customize:
-            HomeCustomizationView(viewModel: customizationViewModel)
+            case .customize:
+                HomeCustomizationView(viewModel: customizationViewModel)
 
-        case .hijriCalendar:
-            HijriCalendarView(
-                viewModel: calendarViewModel,
-                showMoon: { coordinator.show(.moonDetail) },
-                showOccasionsYear: { coordinator.show(.occasionsYear) }
-            )
+            case .hijriCalendar:
+                HijriCalendarView(
+                    viewModel: calendarViewModel,
+                    showMoon: { coordinator.show(.moonDetail) },
+                    showOccasionsYear: { coordinator.show(.occasionsYear) }
+                )
 
-        case .moonDetail:
-            MoonDetailView(viewModel: moonDetailViewModel, showScene: { coordinator.show(.moonScene) })
+            case .moonDetail:
+                MoonDetailView(viewModel: moonDetailViewModel, showScene: { coordinator.show(.moonScene) })
 
-        case .moonScene:
-            MoonSceneView(viewModel: moonDetailViewModel)
+            case .moonScene:
+                MoonSceneView(viewModel: moonDetailViewModel)
 
-        case .occasionsYear:
-            OccasionsYearView(viewModel: calendarViewModel)
+            case .occasionsYear:
+                OccasionsYearView(viewModel: calendarViewModel)
 
-        case .todayPrayerTimes:
-            TodayPrayerTimesView(
-                viewModel: todayPrayerTimesViewModel,
-                showSettings: { coordinator.isShowingPrayerSettings = true },
-                showCalendar: { coordinator.show(.prayerMonth) }
-            )
+            case .todayPrayerTimes:
+                TodayPrayerTimesView(
+                    viewModel: todayPrayerTimesViewModel,
+                    showSettings: { coordinator.isShowingPrayerSettings = true },
+                    showCalendar: { coordinator.show(.prayerMonth) }
+                )
 
-        case .prayerMonth:
-            PrayerMonthView(viewModel: makePrayerMonthViewModel())
-        }
-    }
-
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                libraryButton(.tasbih, key: .tasbihTitle, symbol: "circle.hexagonpath")
-                libraryButton(.names, key: .namesTitle, symbol: "sparkles")
-            } label: {
-                Label(l10n.string(.libraryTitle), systemImage: "books.vertical")
+            case .prayerMonth:
+                PrayerMonthView(viewModel: makePrayerMonthViewModel())
             }
         }
-
-        ToolbarItem(placement: .primaryAction) {
-            Button {
-                coordinator.show(.qibla)
-            } label: {
-                Label(l10n.string(.qiblaTitle), systemImage: "location.north.line")
-            }
-        }
-    }
-
-    private func libraryButton(
-        _ destination: HomeCoordinator.Destination,
-        key: L10nKey,
-        symbol: String
-    ) -> some View {
-        Button {
-            coordinator.show(destination)
-        } label: {
-            Label(l10n.string(key), systemImage: symbol)
-        }
+        #if os(iOS)
+        // An editor-style pushed toolbar uses the compact back affordance, so the greeting
+        // never becomes the back label on Today, Qibla, Customize, or the calendar.
+        .toolbarRole(.editor)
+        #endif
     }
 }

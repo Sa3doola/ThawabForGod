@@ -34,9 +34,10 @@ nonisolated enum HomeTipEvents {
 /// else's dismissal. `all` is what Home registers; `retired` is never to be used again.
 nonisolated enum HomeTipID {
     static let hijriDate = "home_hijri_date"
+    static let customize = "home_customize"
 
     /// Every tip Home can show.
-    static let all: [String] = [hijriDate]
+    static let all: [String] = [hijriDate, customize]
 
     /// Ids that belonged to tips since removed.
     ///
@@ -44,6 +45,21 @@ nonisolated enum HomeTipID {
     /// tomorrow's Fajr above six markers that were all today's. Redesign T6 turned the strip over
     /// to the next day with the countdown, so there is nothing left to explain.
     static let retired: [String] = ["home_tomorrows_prayer"]
+}
+
+/// Points to Home's arrangement control after the reader has returned to Home twice.
+/// The fixed id preserves TipKit's dismissal across app updates.
+nonisolated struct HomeCustomizeTip: Tip {
+    let titleText: String
+    let messageText: String
+
+    var id: String { HomeTipID.customize }
+    var title: Text { Text(titleText) }
+    var message: Text? { Text(messageText) }
+
+    var rules: [Rule] {
+        #Rule(HomeTipEvents.opened) { $0.donations.count >= 2 }
+    }
 }
 
 // MARK: - Tips

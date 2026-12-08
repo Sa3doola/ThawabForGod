@@ -49,7 +49,63 @@ struct HomeLayoutTests {
         let layout = HomeLayout.default
 
         #expect(layout.visibleSections == HomeSectionKind.allCases.filter(\.isAvailable))
-        #expect(layout.visibleShortcuts == HomeShortcut.allCases.filter(\.isAvailable))
+        #expect(layout.visibleShortcuts == HomeShortcut.allCases.filter(\.defaultVisibility))
+    }
+
+    // MARK: The calendar shortcut (redesign T8)
+
+    /// Home's calendar card is already a way in, so a fresh install has no circle for it (P7).
+    @Test func aFreshInstallHasNoCalendarShortcut() {
+        #expect(HomeShortcut.islamicCalendar.isAvailable)
+        #expect(HomeShortcut.islamicCalendar.defaultVisibility == false)
+        #expect(HomeLayout.default.visibleShortcuts
+                == [.morningEveningAdhkar, .tasbih, .qibla, .namesOfAllah])
+
+        let repository = HomeLayoutRepository(settingsStore: InMemorySettingsStore())
+        #expect(repository.layout().visibleShortcuts.contains(.islamicCalendar) == false)
+    }
+
+    /// It stays on offer, for the reader who wants it.
+    @Test func theCalendarShortcutCanStillBeSwitchedOn() {
+        var layout = HomeLayout.default
+
+        #expect(layout.editableShortcuts.map(\.shortcut).contains(.islamicCalendar))
+        #expect(layout.canChangeVisibility(of: HomeShortcut.islamicCalendar))
+
+        layout.setVisibility(true, of: HomeShortcut.islamicCalendar)
+
+        #expect(layout.visibleShortcuts.last == .islamicCalendar)
+    }
+
+    /// A stored layout keeps the reader's choice: the new default reaches only an arrangement
+    /// that has never stored this shortcut.
+    @Test func aStoredLayoutThatShowsTheCalendarShortcutKeepsIt() throws {
+        let store = InMemorySettingsStore()
+        var layout = HomeLayout.default
+        layout.setVisibility(true, of: HomeShortcut.islamicCalendar)
+        HomeLayoutRepository(settingsStore: store).save(layout)
+
+        let reloaded = HomeLayoutRepository(settingsStore: store).layout()
+
+        #expect(reloaded == layout)
+        #expect(reloaded.visibleShortcuts.contains(.islamicCalendar))
+
+        let fromDisk = try decode(stored(
+            sections: [("nextPrayer", true)],
+            shortcuts: [("qibla", true), ("islamicCalendar", true), ("tasbih", false)]
+        ))
+        #expect(fromDisk.visibleShortcuts.prefix(2) == [.qibla, .islamicCalendar])
+        #expect(fromDisk.isVisible(HomeShortcut.tasbih) == false)
+    }
+
+    @Test func aStoredLayoutWrittenBeforeTheCalendarShortcutExistedGetsItHidden() throws {
+        let layout = try decode(stored(
+            sections: [("nextPrayer", true)],
+            shortcuts: [("morningAdhkar", true), ("tasbih", true), ("qibla", true), ("namesOfAllah", true)]
+        ))
+
+        #expect(layout.shortcuts.map(\.shortcut).contains(.islamicCalendar))
+        #expect(layout.visibleShortcuts == [.morningEveningAdhkar, .tasbih, .qibla, .namesOfAllah])
     }
 
     /// A reserved section is in the layout, out of the stack, and out of the editor — a switch
@@ -313,9 +369,7 @@ struct HomeLayoutTests {
 
         layout.moveShortcuts(from: IndexSet(integer: 2), to: 0)
 
-        #expect(
-            layout.visibleShortcuts == [.qibla, .morningEveningAdhkar, .tasbih, .namesOfAllah, .islamicCalendar]
-        )
+        #expect(layout.visibleShortcuts == [.qibla, .morningEveningAdhkar, .tasbih, .namesOfAllah])
         #expect(layout.visibleSections == HomeLayout.default.visibleSections)
     }
 

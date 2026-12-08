@@ -778,6 +778,86 @@ struct HomeViewModelTests {
         #expect(viewModel.sections.contains(.continueReading) == false)
     }
 
+    // MARK: The Quran chip and the Continue reading card (redesign T9)
+
+    #if DEBUG
+    /// A Home with a reading position and three chips, one of them the Quran's, over `store`.
+    private func homeWithReadingAndChips(
+        store: InMemorySettingsStore,
+        reading: Bool = true
+    ) -> HomeViewModel {
+        let now = PrayerTimeFixtures.instant(today, hour: 13)
+        let (viewModel, _) = makeViewModel(at: now, settingsStore: store)
+        let verse = VerseReference(surah: 1, verse: 1)
+        viewModel.seedForPreview(
+            placeName: nil,
+            continueReading: reading ? HomeViewModel.ContinueReading(reference: verse, surahName: "Al-Fatiha") : nil,
+            recentActivities: [
+                HomeViewModel.RecentActivityItem(activity: .quran(verse, of: 7, at: now), subject: "Al-Fatiha"),
+                HomeViewModel.RecentActivityItem(
+                    activity: .adhkar(categoryID: "morning", completed: 10, of: 34, at: now), subject: nil
+                ),
+                HomeViewModel.RecentActivityItem(
+                    activity: .tasbih(dhikrID: "subhanallah", count: 12, of: 33, at: now), subject: nil
+                ),
+            ]
+        )
+        return viewModel
+    }
+
+    private func setContinueReading(_ isVisible: Bool, in store: InMemorySettingsStore) {
+        let repository = HomeLayoutRepository(settingsStore: store)
+        var layout = repository.layout()
+        layout.setVisibility(isVisible, of: .continueReading)
+        repository.save(layout)
+    }
+
+    @Test func withTheCardShowingTheQuranChipIsDropped() {
+        let viewModel = homeWithReadingAndChips(store: InMemorySettingsStore())
+
+        #expect(viewModel.visibleRecentActivities.map(\.id) == [.adhkar, .tasbih])
+        // Derived, not stored: the loaded list still has all three.
+        #expect(viewModel.recentActivities.map(\.id) == [.quran, .adhkar, .tasbih])
+    }
+
+    @Test func hidingTheCardBringsTheChipBackAndShowingItTakesItAway() {
+        let store = InMemorySettingsStore()
+        let viewModel = homeWithReadingAndChips(store: store)
+        let loaded = viewModel.recentActivities
+
+        setContinueReading(false, in: store)
+        viewModel.reloadLayout()
+
+        #expect(viewModel.visibleRecentActivities.map(\.id) == [.quran, .adhkar, .tasbih])
+        #expect(viewModel.recentActivities == loaded)
+
+        setContinueReading(true, in: store)
+        viewModel.reloadLayout()
+
+        #expect(viewModel.visibleRecentActivities.map(\.id) == [.adhkar, .tasbih])
+        #expect(viewModel.recentActivities == loaded)
+    }
+
+    /// The layout is what decides, and it is read only on `reloadLayout()`: a store changed behind
+    /// the screen moves nothing until then.
+    @Test func theChipFollowsTheLayoutOnlyOnReload() {
+        let store = InMemorySettingsStore()
+        let viewModel = homeWithReadingAndChips(store: store)
+
+        setContinueReading(false, in: store)
+
+        #expect(viewModel.visibleRecentActivities.map(\.id) == [.adhkar, .tasbih])
+    }
+
+    /// With nothing to continue there is no card, so the chip is the only way back to the verse.
+    @Test func withNoReadingPositionTheQuranChipStays() {
+        let viewModel = homeWithReadingAndChips(store: InMemorySettingsStore(), reading: false)
+
+        #expect(viewModel.sections.contains(.continueReading))
+        #expect(viewModel.visibleRecentActivities.map(\.id) == [.quran, .adhkar, .tasbih])
+    }
+    #endif
+
     // MARK: Continue reading
 
     /// The legacy Quran's reading position went with it (M3 of the Mushaf port), and the ported

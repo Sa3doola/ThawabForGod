@@ -98,6 +98,20 @@ final class HomeViewModel {
     /// screen, where it says what it will show once there is something to show.
     private(set) var recentActivities: [RecentActivityItem] = []
 
+    /// The chips Home draws: `recentActivities`, less the Quran chip while the *Continue reading*
+    /// card is on screen saying the same thing (redesign P7).
+    ///
+    /// **Derived, never stored.** The full list stays as it was loaded, so hiding the card in the
+    /// editor brings the Quran chip back on the next `reloadLayout()` with no reload of
+    /// activities, and showing it again takes the chip away. Both conditions are needed: the card
+    /// is drawn only when it is in the visible layout **and** there is a reading position.
+    var visibleRecentActivities: [RecentActivityItem] {
+        guard continueReading != nil, layout.visibleSections.contains(.continueReading) else {
+            return recentActivities
+        }
+        return recentActivities.filter { $0.activity.kind != .quran }
+    }
+
     /// Where the reader stopped in the Quran, or `nil` if they have not started.
     ///
     /// The section is absent rather than empty when this is `nil`: a card that says "continue"

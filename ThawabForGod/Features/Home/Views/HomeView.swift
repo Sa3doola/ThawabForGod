@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import TipKit
 
 /// Home: a header, and then whatever the user has arranged below it.
 ///
@@ -42,6 +43,7 @@ struct HomeView: View {
     /// Separate from `open` because it is not a route: every `AppRoute` lands in some tab's own
     /// stack, and this one is pushed onto whichever stack Home happens to be in.
     let customize: () -> Void
+    var showPrayerSettings: () -> Void = {}
 
     /// What the Islamic calendar card reads. The calendar screen's own view model, so the two
     /// cannot disagree about the date.
@@ -94,12 +96,23 @@ struct HomeView: View {
         .background(theme.background)
         // "Home", not "Prayer Times": the screen stopped being only prayer times when it became
         // a stack the user arranges, and the header's greeting is what titles it now.
-        .navigationTitle(l10n.string(.homeTabLabel))
-        // Inline on iOS, so the large-title band does not sit above a greeting that is already
-        // doing that job — on a 4.7-inch phone it was a hundred points of saying it twice.
-        // macOS has no such modifier, and no large title to suppress.
+        .navigationTitle(l10n.string(viewModel.greeting.labelKey))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: openCustomization) {
+                    Label(l10n.string(.homeCustomizeTitle), systemImage: "slider.horizontal.3")
+                }
+                .popoverTip(HomeCustomizeTip(
+                    titleText: l10n.string(.tipHomeCustomizeTitle),
+                    messageText: l10n.string(.tipHomeCustomizeMessage)
+                ))
+                .accessibilityIdentifier("home.customize")
+            }
+        }
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
+        #else
+        .navigationSubtitle(l10n.dateString(viewModel.currentDate, in: viewModel.timeZone))
         #endif
         // Structured concurrency does the lifecycle work: SwiftUI cancels this when the
         // screen disappears, which stops the ticking loop inside `start()`.
@@ -198,7 +211,7 @@ struct HomeView: View {
             ShortcutsSection(
                 shortcuts: viewModel.shortcuts,
                 open: open,
-                edit: customize
+                edit: openCustomization
             )
 
         case .lastActivity:
@@ -222,14 +235,31 @@ struct HomeView: View {
     private var nextPrayer: some View {
         switch viewModel.phase {
         case .loading:
-            StatusNotice(message: l10n.string(.prayerTimesLoading), showsProgress: true)
+            PrayerHeroPlaceholder()
 
         case .ready(let state):
             NextPrayerCard(viewModel: viewModel, state: state, open: showPrayerTimes)
 
         case .unavailable:
-            StatusNotice(message: l10n.string(.prayerTimesUnavailable), showsProgress: false)
+            HomeCard {
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    Text(l10n.string(.prayerTimesUnavailable))
+                        .appFont(.headline)
+                        .foregroundStyle(theme.textPrimary)
+                    Text(l10n.string(.prayerTimesUnavailableHint))
+                        .appFont(.callout)
+                        .foregroundStyle(theme.textSecondary)
+                    Button(l10n.string(.prayerSettingsTitle), action: showPrayerSettings)
+                        .accessibilityIdentifier("home.prayerSettings")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+    }
+
+    private func openCustomization() {
+        HomeCustomizeTip(titleText: "", messageText: "").invalidate(reason: .actionPerformed)
+        customize()
     }
 }
 
@@ -240,25 +270,44 @@ nonisolated private struct HomeMeasure: Equatable {
     var hinge: HomeFlowPlan.Hinge?
 }
 
-/// The loading and unavailable states, which differ only by a spinner.
-private struct StatusNotice: View {
-    let message: String
-    let showsProgress: Bool
-
-    @Environment(\.theme) private var theme
+/// Keeps the hero's blocks in place while local prayer computation finishes.
+private struct PrayerHeroPlaceholder: View {
+    @Environment(LocalizationManager.self) private var l10n
+    @Environment(\.homeWidthClass) private var widthClass
 
     var body: some View {
-        VStack(spacing: 12) {
-            if showsProgress {
-                ProgressView()
+        VStack(alignment: .leading, spacing: AppSpacing.xl) {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                Text(l10n.string(.homeLocationFallback))
+                    .appFont(.callout)
+                Text(l10n.string(.prayerTimesLoading))
+                    .appFont(.display)
+                Text(l10n.string(.prayerTimesLoading))
+                    .appFont(.title2)
             }
-            Text(message)
+            HStack(spacing: AppSpacing.sm) {
+                ForEach(0..<6, id: \.self) { _ in
+                    Text(l10n.string(.prayerTimesLoading))
+                        .appFont(.caption)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            Text(l10n.string(.prayerTimesLoading))
                 .appFont(.callout)
-                .foregroundStyle(theme.textSecondary)
-                .multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        .redacted(reason: .placeholder)
+        .foregroundStyle(.white)
+        .padding(HomeCard<EmptyView>.padding(for: widthClass))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(
+            minHeight: widthClass == .wide
+                ? AppSpacing.xxxl * 6
+                : AppSpacing.xxxl * 7 + AppSpacing.xl,
+            alignment: .topLeading
+        )
+        .background { DayRampBackground(stop: DayRamp.stop(for: .fajr), showsGlow: false) }
+        .clipShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
+        .accessibilityLabel(l10n.string(.prayerTimesLoading))
     }
 }
 

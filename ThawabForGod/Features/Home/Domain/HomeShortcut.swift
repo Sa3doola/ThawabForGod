@@ -42,7 +42,20 @@ nonisolated enum HomeShortcut: String, CaseIterable, Codable, Sendable {
     }
 
     /// Whether a fresh install shows this shortcut.
-    var defaultVisibility: Bool { isAvailable }
+    ///
+    /// Everything that is built, except the calendar. Home already gives the calendar a card of
+    /// its own, so a circle for it too gave one screen two ways in to the same place (redesign
+    /// P7). It is still in the editor for a reader who wants it.
+    ///
+    /// Only a layout that has **never stored** this shortcut takes the new default. A stored
+    /// layout keeps whatever its reader chose, and `HomeLayout.reconciled(_:)` uses this value
+    /// only for a shortcut the stored array has never heard of.
+    var defaultVisibility: Bool {
+        switch self {
+        case .islamicCalendar: false
+        default: isAvailable
+        }
+    }
 
     /// What tapping it opens, or `nil` for a shortcut whose feature does not exist yet.
     ///
