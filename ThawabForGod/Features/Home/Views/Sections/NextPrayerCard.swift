@@ -40,7 +40,7 @@ struct NextPrayerCard: View {
             hero
         }
         .buttonStyle(.plain)
-        .accessibilityHint(l10n.string(.prayerTimesSheetHint))
+        .accessibilityHint(l10n.string(.todayPrayerTimesHint))
         .accessibilityIdentifier("home.nextPrayer")
     }
 

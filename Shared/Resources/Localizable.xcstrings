@@ -7463,40 +7463,6 @@
         }
       }
     },
-    "prayer_times_sheet_hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يفتح مواقيت اليوم كاملة"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opens the full day's times"
-          }
-        }
-      }
-    },
-    "prayer_times_sheet_title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مواقيت الصلاة"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prayer times"
-          }
-        }
-      }
-    },
     "prayer_times_unavailable" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12393,6 +12359,23 @@
         }
       }
     },
+    "today_prayer_times_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح مواقيت اليوم كاملة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the full day's times"
+          }
+        }
+      }
+    },
     "today_prayer_times_title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12406,6 +12389,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Today's Prayer Times"
+          }
+        }
+      }
+    },
+    "today_quick_action_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مواقيت الصلاة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prayer times"
           }
         }
       }

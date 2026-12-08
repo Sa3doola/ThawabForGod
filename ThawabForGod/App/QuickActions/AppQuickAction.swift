@@ -68,10 +68,11 @@ nonisolated enum AppQuickAction: String, CaseIterable, Sendable {
     ///
     /// Reused from the screens themselves — every one of these names stands alone already, so
     /// inventing a second set of strings for the Home Screen would be seven more keys saying the
-    /// same words. `prayerTimes` borrows the day sheet's title, which is exactly where it lands.
+    /// same words. `prayerTimes` is the exception: it lands on Today but keeps the short "Prayer
+    /// times" title it has always had, so it has a key of its own.
     var titleKey: L10nKey {
         switch self {
-        case .prayerTimes: .prayerTimesSheetTitle
+        case .prayerTimes: .todayQuickActionTitle
         case .qibla: .qiblaTitle
         case .adhkar: .adhkarTitle
         case .quran: .quranTitle

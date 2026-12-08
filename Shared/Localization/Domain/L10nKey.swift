@@ -176,8 +176,11 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case tomorrowLabel = "tomorrow_label"
     case timeRemainingLabel = "time_remaining_label"
 
-    case prayerTimesSheetTitle = "prayer_times_sheet_title"
-    case prayerTimesSheetHint = "prayer_times_sheet_hint"
+    /// The Home Screen quick action that opens Today. It keeps the short "Prayer times" the action
+    /// has always shown, rather than Today's navigation title.
+    case todayQuickActionTitle = "today_quick_action_title"
+    /// VoiceOver hint on Home's prayer card, which pushes Today.
+    case todayPrayerTimesHint = "today_prayer_times_hint"
 
     case settingsRemindersPrayerSection = "settings_reminders_prayer_section"
     case settingsCalculationReset = "settings_calculation_reset"
