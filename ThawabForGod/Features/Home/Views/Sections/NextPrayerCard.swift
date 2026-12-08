@@ -41,6 +41,7 @@ struct NextPrayerCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint(l10n.string(.prayerTimesSheetHint))
+        .accessibilityIdentifier("home.nextPrayer")
     }
 
     private var hero: some View {
@@ -353,6 +354,7 @@ private struct NextPrayerCountdown: View {
             .appFont(.headline, weight: .semibold)
             .foregroundStyle(theme.textSecondary)
             .monospacedDigit()
+            .accessibilityIdentifier("home.nextPrayer.time")
     }
 }
 
