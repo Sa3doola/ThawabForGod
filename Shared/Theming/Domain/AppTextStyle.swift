@@ -13,6 +13,13 @@ import Foundation
 /// step is being set in — which is why they are functions rather than stored values. See
 /// `tracking(isArabic:)` and `additionalLineSpacing(isArabic:)`.
 nonisolated enum AppTextStyle: String, CaseIterable, Sendable {
+    /// **The countdown, and nothing else.** One display number per screen, the size the eye finds
+    /// first: 40 points at the default size, scaling with Dynamic Type relative to `largeTitle`.
+    /// Set it with `.monospacedDigit()` and a `numericText` transition, because it ticks.
+    ///
+    /// Not tracked: it is set in tabular digits, and tightening a column of equal-width figures
+    /// only moves them closer to the separator between them.
+    case display
     case largeTitle
     case title
     case title2
@@ -33,6 +40,7 @@ nonisolated enum AppTextStyle: String, CaseIterable, Sendable {
     /// scales the face.
     var nominalSize: CGFloat {
         switch self {
+        case .display: 40
         case .largeTitle: 34
         case .title: 28
         case .title2: 22

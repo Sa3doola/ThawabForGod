@@ -7,6 +7,11 @@ import SwiftUI
 
 /// The three elevation steps, and the only place a shadow is written down.
 ///
+/// **A card casts no shadow** (Home redesign, D4). It is `Surface` plus the separator hairline in
+/// both appearances — which is what dark mode already was, and the grouped-cell look a list of
+/// cards has on the platform. One rule for both appearances rather than a shadow in one and a
+/// border in the other. Sheets and popovers still lift, because they genuinely sit above the page.
+///
 /// The values are tuned to the light ground — a warm near-black at low opacity, so a card reads
 /// as lifted off cream rather than as outlined in grey. **On a dark ground they are drawn as
 /// nothing at all.** A drop shadow needs a surface lighter than the thing behind it to cast
@@ -26,7 +31,7 @@ nonisolated enum AppElevation: Sendable {
 
     fileprivate var radius: CGFloat {
         switch self {
-        case .card: 2
+        case .card: 0
         case .sheet: 14
         case .popover: 32
         }
@@ -34,7 +39,7 @@ nonisolated enum AppElevation: Sendable {
 
     fileprivate var y: CGFloat {
         switch self {
-        case .card: 1
+        case .card: 0
         case .sheet: 4
         case .popover: 12
         }
@@ -42,7 +47,7 @@ nonisolated enum AppElevation: Sendable {
 
     fileprivate var opacity: Double {
         switch self {
-        case .card: 0.08
+        case .card: 0
         case .sheet: 0.10
         case .popover: 0.16
         }
@@ -65,10 +70,16 @@ private struct AppElevationModifier: ViewModifier {
     private static let ink = Color(.sRGB, red: 30 / 255, green: 20 / 255, blue: 10 / 255)
 
     func body(content: Content) -> some View {
-        content.shadow(
-            color: Self.ink.opacity(colorScheme == .dark ? 0 : step.opacity),
-            radius: step.radius / 2,
-            y: step.y
-        )
+        if step == .card {
+            // No shadow at all rather than a transparent one: a `.shadow` of any colour still
+            // costs an offscreen pass, and a card is drawn a dozen times on one screen.
+            content
+        } else {
+            content.shadow(
+                color: Self.ink.opacity(colorScheme == .dark ? 0 : step.opacity),
+                radius: step.radius / 2,
+                y: step.y
+            )
+        }
     }
 }

@@ -84,6 +84,28 @@ struct HomeViewModelTests {
         #expect(viewModel.phase == .loading)
     }
 
+    #if DEBUG
+    @Test func previewSeedIsReadyWithReadingAndActivitiesBeforeFirstRender() {
+        let now = PrayerTimeFixtures.instant(today, hour: 13)
+        let (viewModel, _) = makeViewModel(at: now)
+        viewModel.reload(coordinates: .makkah)
+        let reading = HomeViewModel.ContinueReading(
+            reference: VerseReference(surah: 1, verse: 1), surahName: "Al-Fatiha"
+        )
+        let activity = HomeViewModel.RecentActivityItem(
+            activity: .quran(VerseReference(surah: 1, verse: 1), of: 7, at: now),
+            subject: "Al-Fatiha"
+        )
+        viewModel.seedForPreview(placeName: "Cairo", continueReading: reading, recentActivities: [activity])
+
+        #expect(viewModel.phase.isReady)
+        #expect(viewModel.continueReading != nil)
+        #expect(!viewModel.recentActivities.isEmpty)
+        #expect(viewModel.placeName == "Cairo")
+        #expect(viewModel.isPreviewSeeded)
+    }
+    #endif
+
     @Test func refreshingPublishesTheDayTheCurrentPrayerAndTheNext() throws {
         let (viewModel, _) = makeViewModel(at: PrayerTimeFixtures.instant(today, hour: 13))
 

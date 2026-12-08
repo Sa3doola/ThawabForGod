@@ -67,6 +67,13 @@ nonisolated struct Theme: Equatable, Sendable {
         return palette
     }
 
+    /// The ink for text and symbols drawn *on* `onDayRamp.accent` — the next prayer's filled
+    /// tile. Not a palette slot, because it only exists on that one fill; it is here so the tile
+    /// reads it from the theme like everything else rather than reaching into `DayRamp`.
+    var onRailInk: Color {
+        DayRamp.Ink.onRail.color
+    }
+
     /// The colour a given accent choice would produce.
     ///
     /// For the one screen that has to show all four at once — the swatch picker in Settings —

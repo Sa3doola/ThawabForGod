@@ -202,6 +202,28 @@ struct LocalizationManagerTests {
         }
     }
 
+    @Test(arguments: AppLanguage.allCases)
+    func homeRedesignKeysResolveInBothLanguages(_ language: AppLanguage) throws {
+        let bundle = try catalog(for: language)
+        let keys: [L10nKey] = [
+            .tipHomeCustomizeTitle, .tipHomeCustomizeMessage, .homeLocationFallback,
+            .prayerTimesUnavailableHint, .nextPrayerTomorrowEyebrow,
+            .homeReadingPlace, .homeActivityPlace,
+            .homeCustomizeTitle, .prayerSettingsTitle, .homeSectionIslamicCalendar
+        ]
+        for key in keys {
+            let value = string(key, in: bundle, locale: language.locale)
+            #expect(!value.isEmpty)
+            #expect(value != key.rawValue)
+        }
+        for key in [L10nKey.nextPrayerTomorrowEyebrow, .homeReadingPlace, .homeActivityPlace] {
+            #expect(string(key, in: bundle, locale: language.locale).contains("@"))
+        }
+        if language == .arabic {
+            #expect(string(.activityProgress, in: bundle, locale: language.locale) == "⁦%1$@⁩ من ⁦%2$@⁩")
+        }
+    }
+
     /// The manager reads from the main bundle now, so it can only speak the process's language —
     /// which is the correct behaviour, and worth pinning so nobody reintroduces a lookup.
     @Test func theManagerResolvesInTheProcessLanguage() {

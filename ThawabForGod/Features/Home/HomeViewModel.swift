@@ -63,6 +63,22 @@ final class HomeViewModel {
 
     private(set) var phase: Phase = .loading
 
+    #if DEBUG
+    /// Keeps canvas previews on their fixed clock instead of starting the live task.
+    private(set) var isPreviewSeeded = false
+
+    func seedForPreview(
+        placeName: String?,
+        continueReading: ContinueReading?,
+        recentActivities: [RecentActivityItem]
+    ) {
+        self.placeName = placeName
+        self.continueReading = continueReading
+        self.recentActivities = recentActivities
+        isPreviewSeeded = true
+    }
+    #endif
+
     /// How Home is arranged, as the user left it.
     ///
     /// Held whole rather than as a list of kinds, because the customization screen edits *this*

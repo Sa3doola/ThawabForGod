@@ -70,7 +70,12 @@ struct HomeView: View {
         #endif
         // Structured concurrency does the lifecycle work: SwiftUI cancels this when the
         // screen disappears, which stops the ticking loop inside `start()`.
-        .task { await viewModel.start() }
+        .task {
+            #if DEBUG
+            guard !viewModel.isPreviewSeeded else { return }
+            #endif
+            await viewModel.start()
+        }
         // Settings can change the calculation method while this screen is still alive behind
         // it. The ticking loop would not notice — it only recomputes when a prayer arrives —
         // so the change is watched here and the times are recomputed on the spot.
@@ -322,54 +327,41 @@ private struct StatusNotice: View {
     }
 }
 
-#Preview {
-    let settingsStore = InMemorySettingsStore()
-    let engine = PrayerTimeEngine()
-    let useCase = GetPrayerScheduleUseCase(repository: PrayerTimeRepository(engine: engine))
-
-    // The preview has no `AppContainer`, so the tip datastore would be unconfigured and
-    // `.popoverTip(_:)` would log its way through every redraw. `let _` because a preview body
-    // is a `ViewBuilder`, which accepts declarations but not bare statements.
-    let _ = TipsService().configure()
-
-    NavigationStack {
-        HomeView(
-            viewModel: HomeViewModel(
-                useCase: useCase,
-                getLayout: GetHomeLayoutUseCase(
-                    repository: HomeLayoutRepository(settingsStore: settingsStore)
-                ),
-                coordinates: .makkah,
-                hijriDates: HijriDateService(),
-                calculation: CalculationSettings(config: .default, settingsStore: settingsStore)
-            ),
-            open: { _ in },
-            showPrayerTimes: {},
-            customize: {},
-            calendar: {
-                let months = HijriCalendarService()
-                return HijriCalendarViewModel(
-                    calendar: months,
-                    occasions: ResolveOccasionDatesUseCase(
-                        repository: BundledOccasionsRepository(),
-                        calendar: months
-                    ),
-                    moon: GetMoonInfoUseCase(moon: AstronomicalMoonCalculator(), schedule: useCase),
-                    hijriDates: HijriDateService(),
-                    settingsStore: settingsStore,
-                    coordinates: { .makkah },
-                    config: { .default },
-                    clock: SystemClockService()
-                )
-            }()
-        )
-    }
-    .themed(ThemeManager(settingsStore: settingsStore))
-    .localized(
-        LocalizationManager(
-            settingsStore: settingsStore,
-            numberFormatting: LocaleNumberFormattingService(),
-            timeFormatting: LocaleTimeFormattingService()
-        )
-    )
+#if DEBUG
+#Preview("Compact · English", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390)
 }
+#Preview("Compact · Arabic", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390, language: .arabic)
+}
+#Preview("Medium · English", traits: .fixedLayout(width: 700, height: 900)) {
+    HomePreviewMatrix.variants(width: 700)
+}
+#Preview("Medium · Arabic", traits: .fixedLayout(width: 700, height: 900)) {
+    HomePreviewMatrix.variants(width: 700, language: .arabic)
+}
+#Preview("Wide · English", traits: .fixedLayout(width: 1100, height: 900)) {
+    HomePreviewMatrix.variants(width: 1100)
+}
+#Preview("Wide · Arabic", traits: .fixedLayout(width: 1100, height: 900)) {
+    HomePreviewMatrix.variants(width: 1100, language: .arabic)
+}
+#Preview("Compact · dark Arabic", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390, language: .arabic, scheme: .dark)
+}
+#Preview("Compact · AX3", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390, typeSize: .accessibility3)
+}
+#Preview("Wide · AX5 Arabic", traits: .fixedLayout(width: 1100, height: 900)) {
+    HomePreviewMatrix.variants(width: 1100, language: .arabic, typeSize: .accessibility5)
+}
+#Preview("After Isha", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390, moment: .afterIsha)
+}
+#Preview("Unavailable", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390, moment: .unavailable)
+}
+#Preview("No city", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390, hasCity: false)
+}
+#endif

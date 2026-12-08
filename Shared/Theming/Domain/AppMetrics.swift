@@ -45,9 +45,28 @@ nonisolated enum AppSpacing {
     #else
     static let row: CGFloat = lg
     #endif
+
+    /// Home's outer margin, by the width Home is given: 16 on a phone, 24 at medium, 32 wide.
+    ///
+    /// A phone does not get the screen margin `xl` the rest of the app uses. Home's hero carries a
+    /// six-column strip, and on a 375-point phone the 16 points a side that `xl` would spend are
+    /// the difference between "4:52 AM" fitting and truncating. Phones conventionally use 16.
+    static func homePageMargin(_ widthClass: HomeWidthClass) -> CGFloat {
+        switch widthClass {
+        case .compact: lg
+        case .medium: xl
+        case .wide: xxl
+        }
+    }
 }
 
 /// The corner radii. Four steps, and the last is a pill rather than a number.
+///
+/// **The shape rule.** A card is `lg`. A tile inside a card — the strip's next-prayer tile, the
+/// moon tile, an icon tile — is `md`, so the inner corner sits concentric with the outer one
+/// rather than matching it. Chips and pills are `pill`; shortcut glyphs are circles. **Every one
+/// of them is `.continuous`**, said explicitly in `appCard` and `appTile` rather than left to a
+/// default, because a circular-arc corner beside a continuous one is the seam the eye finds first.
 ///
 /// Anything round in this app is round by one of these. `pill` is deliberately an absurd number
 /// rather than "half the height": a view that has to measure itself to know its own radius is a

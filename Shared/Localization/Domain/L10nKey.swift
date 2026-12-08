@@ -149,6 +149,10 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
 
     /// A count against a target — `7 / 28`. Both parts arrive already in the user's digits.
     case activityProgress = "activity_progress"
+    case homeReadingPlace = "home_reading_place"
+    case homeActivityPlace = "home_activity_place"
+    case homeLocationFallback = "home_location_fallback"
+    case nextPrayerTomorrowEyebrow = "next_prayer_tomorrow_eyebrow"
 
     case homeCustomizeAction = "home_customize_action"
     case homeCustomizeTitle = "home_customize_title"
@@ -212,6 +216,7 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     /// Spoken, never drawn: `%1$@` is a worded duration, `%2$@` a prayer name.
     case countdownAccessibility = "countdown_accessibility"
     case prayerTimesUnavailable = "prayer_times_unavailable"
+    case prayerTimesUnavailableHint = "prayer_times_unavailable_hint"
     case prayerTimesLoading = "prayer_times_loading"
 
     // MARK: Prayer Times v2
@@ -764,6 +769,8 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case tipOnboardingMethodMessage = "tip_onboarding_method_message"
     case tipHomeHijriTitle = "tip_home_hijri_title"
     case tipHomeHijriMessage = "tip_home_hijri_message"
+    case tipHomeCustomizeTitle = "tip_home_customize_title"
+    case tipHomeCustomizeMessage = "tip_home_customize_message"
     case tipTasbihResetTitle = "tip_tasbih_reset_title"
     case tipTasbihResetMessage = "tip_tasbih_reset_message"
     case tipNamesTapTitle = "tip_names_tap_title"

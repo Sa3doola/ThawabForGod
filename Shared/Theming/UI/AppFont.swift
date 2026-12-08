@@ -12,6 +12,15 @@ import SwiftUI
 nonisolated protocol AppFontProviding: Sendable {
     func font(_ style: AppTextStyle, weight: Font.Weight) -> Font
 
+    /// The same step, given the size `AppFontModifier` has already scaled for Dynamic Type.
+    ///
+    /// Only `display` needs it. Every other step is one of the system's text styles, which scale
+    /// themselves; `display` is 40 points relative to `largeTitle`, and the system face has no
+    /// `Font.system(size:relativeTo:)` to say that with. A provider built on
+    /// `Font.custom(_:size:relativeTo:)` already scales and can ignore the argument, which is what
+    /// the default implementation does.
+    func font(_ style: AppTextStyle, weight: Font.Weight, scaledSize: CGFloat) -> Font
+
     /// The face a long passage of scripture is set in, at a size the reader chose.
     ///
     /// The one place a size comes from outside the type scale — see `ReaderTypography` for why
@@ -27,6 +36,10 @@ nonisolated extension AppFontProviding {
         font(style, weight: .regular)
     }
 
+    func font(_ style: AppTextStyle, weight: Font.Weight, scaledSize: CGFloat) -> Font {
+        font(style, weight: weight)
+    }
+
     /// Takes a size that has *already* been scaled for Dynamic Type — see `ReadingFontModifier`,
     /// which is where that happens and why it has to. A conforming provider should treat this
     /// argument as final and not scale it a second time.
@@ -40,6 +53,17 @@ nonisolated extension AppFontProviding {
 nonisolated struct SystemAppFont: AppFontProviding {
     func font(_ style: AppTextStyle, weight: Font.Weight) -> Font {
         .system(style.textStyle, design: .default).weight(weight)
+    }
+
+    /// `display` is the one step that is not a system text style, so it is drawn at the size the
+    /// modifier scaled — converted to this platform's scale the way `PlexAppFont` converts its
+    /// defaults, so a Mac's display number sits above its smaller large title rather than at an
+    /// iPhone's size.
+    func font(_ style: AppTextStyle, weight: Font.Weight, scaledSize: CGFloat) -> Font {
+        guard style == .display else { return font(style, weight: weight) }
+
+        let platformSize = scaledSize * PlexAppFont.defaultSize(of: style) / style.nominalSize
+        return .system(size: platformSize, weight: weight, design: .default)
     }
 }
 
@@ -106,6 +130,7 @@ nonisolated struct PlexAppFont: AppFontProviding {
     static func defaultSize(of style: AppTextStyle) -> CGFloat {
         #if os(macOS)
         switch style {
+        case .display: 30
         case .largeTitle: 26
         case .title: 22
         case .title2: 17
@@ -128,6 +153,8 @@ nonisolated struct PlexAppFont: AppFontProviding {
 nonisolated extension AppTextStyle {
     var textStyle: Font.TextStyle {
         switch self {
+        // The display number scales as the largest system style does.
+        case .display: .largeTitle
         case .largeTitle: .largeTitle
         case .title: .title
         case .title2: .title2
@@ -191,7 +218,7 @@ private struct AppFontModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(provider.font(style, weight: weight))
+            .font(provider.font(style, weight: weight, scaledSize: scaledSize))
             .tracking(style.tracking(isArabic: isArabic))
             .lineSpacing(style.additionalLineSpacing(isArabic: isArabic, size: scaledSize))
     }
@@ -230,5 +257,27 @@ private struct ReadingFontModifier: ViewModifier {
             // Set here rather than by the caller because the innermost `lineSpacing` wins: a
             // caller's value applied outside this modifier would be silently ignored.
             .lineSpacing(face.lineSpacing(for: scaledSize) + extraLineSpacing)
+    }
+}
+
+#Preview("Display, xS to AX5") {
+    let sizes: [DynamicTypeSize] = [.xSmall, .large, .xxxLarge, .accessibility3, .accessibility5]
+
+    ScrollView {
+        VStack(alignment: .leading, spacing: AppSpacing.lg) {
+            ForEach(sizes, id: \.self) { size in
+                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                    Text(verbatim: "\(size)")
+                        .appFont(.caption)
+                    Text(verbatim: "7:42:23")
+                        .appFont(.display, weight: .semibold)
+                        .monospacedDigit()
+                    Text(verbatim: "Large title")
+                        .appFont(.largeTitle, weight: .bold)
+                }
+                .dynamicTypeSize(size)
+            }
+        }
+        .padding(AppSpacing.lg)
     }
 }

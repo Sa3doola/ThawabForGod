@@ -3,6 +3,7 @@
 //  ThawabForGodTests
 //
 
+import Foundation // pow
 import Testing
 @testable import ThawabForGod
 
@@ -94,5 +95,34 @@ struct DayRampLatticeTests {
 
         #expect(white.latticeOpacity == 0.10)
         #expect(black.latticeOpacity == 0.30)
+    }
+}
+
+/// The ink on the next prayer's filled tile, against the tile's cream — WCAG 2.1's contrast ratio,
+/// computed on the ramp's own channels so no `Color` needs resolving.
+///
+/// The tile is opaque `railFill` at every stop, so one ratio covers the whole day.
+struct DayRampOnRailContrastTests {
+
+    private static func linear(_ c: Double) -> Double {
+        c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    private static func luminance(_ c: RampChannel) -> Double {
+        0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue)
+    }
+
+    private static func ratio(_ a: RampChannel, _ b: RampChannel) -> Double {
+        let (la, lb) = (luminance(a), luminance(b))
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    @Test func theFilledTileInkClearsAAOnCream() {
+        #expect(Self.ratio(DayRamp.Ink.onRail, DayRamp.Ink.railFill) >= 4.5)
+    }
+
+    /// And it is the dark ink, not the white one — white on cream is the failure it exists to fix.
+    @Test func theRampsWhiteInkWouldNotHaveDone() {
+        #expect(Self.ratio(DayRamp.Ink.primary, DayRamp.Ink.railFill) < 4.5)
     }
 }

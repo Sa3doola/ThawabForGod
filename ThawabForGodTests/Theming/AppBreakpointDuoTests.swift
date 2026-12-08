@@ -53,6 +53,7 @@ struct AppBreakpointDuoTests {
         #expect(!AppBreakpoint.homeCardsPair(width: Self.coverWidth, isAccessibilitySize: false))
         #expect(AppBreakpoint.homeBoardColumns(width: Self.coverWidth, isAccessibilitySize: false) == 1)
         #expect(AppBreakpoint.chapterGridColumns(width: Self.coverWidth, isAccessibilitySize: false) == 1)
+        #expect(AppBreakpoint.homeWidthClass(width: Self.coverWidth, isAccessibilitySize: false) == .compact)
 
         // Named so the margin fails loudly rather than silently absorbing a revision.
         #expect(Self.coverWidth < AppBreakpoint.cardsPair)
@@ -95,6 +96,12 @@ struct AppBreakpointDuoTests {
         #expect(AppBreakpoint.chapterGridColumns(width: short, isAccessibilitySize: false) == 1)
         #expect(AppBreakpoint.homeBoardColumns(width: short, isAccessibilitySize: false) == 1)
         #expect(!AppBreakpoint.homeCardsPair(width: short, isAccessibilitySize: false))
+
+        // Home's own classes for the same two columns: the long reading is medium, and the short
+        // one is a phone — which is why D2 starts the sidebar hidden below a 700-point window.
+        #expect(AppBreakpoint.homeWidthClass(width: long, isAccessibilitySize: false) == .medium)
+        #expect(AppBreakpoint.homeWidthClass(width: short, isAccessibilitySize: false) == .compact)
+        #expect(AppBreakpoint.homeWidthClass(width: Self.innerShortEdge, isAccessibilitySize: false) == .medium)
     }
 
     // MARK: The threshold the app documents and does not read
@@ -134,5 +141,6 @@ struct AppBreakpointDuoTests {
         #expect(AppBreakpoint.homeBoardColumns(width: width, isAccessibilitySize: true) == 1)
         #expect(AppBreakpoint.chapterGridColumns(width: width, isAccessibilitySize: true) == 1)
         #expect(!AppBreakpoint.homeCardsPair(width: width, isAccessibilitySize: true))
+        #expect(AppBreakpoint.homeWidthClass(width: width, isAccessibilitySize: true) == .compact)
     }
 }

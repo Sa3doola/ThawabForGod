@@ -30,6 +30,10 @@ struct MainSplitView: View {
     /// showing is a property of *this* arrangement, and the tab bar has no opinion about it.
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
+    /// The last window width seen, so a resize can tell whether it *crossed* the sidebar's line
+    /// (`AppBreakpoint.sidebarVisibilityChange`). `nil` until the first measurement.
+    @State private var windowWidth: CGFloat?
+
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             List(AppTab.visible, id: \.self, selection: selection) { tab in
@@ -38,7 +42,11 @@ struct MainSplitView: View {
                     .accessibilityIdentifier("app.sidebar.\(tab.rawValue)")
             }
             .navigationTitle(l10n.string(.appName))
-            .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 320)
+            .navigationSplitViewColumnWidth(
+                min: AppBreakpoint.sidebarMinimum,
+                ideal: AppBreakpoint.sidebarIdeal,
+                max: AppBreakpoint.sidebarMaximum
+            )
         } detail: {
             AppSectionView(container: container, tab: container.router.selectedTab)
         }
@@ -52,6 +60,25 @@ struct MainSplitView: View {
         // `.balanced` rather than the default `.prominentDetail`: the sidebar is four or five
         // rows the reader picks from, not a panel that should shove the page aside to appear.
         .navigationSplitViewStyle(.balanced)
+        // The window, measured **outside** the split view and above its `.id`, so the
+        // measurement neither depends on the column it decides nor resets with a section switch.
+        // Its width is the scene's on iPad and the Duo and the window's content width on the Mac.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            applySidebarDefault(forWindowWidth: width)
+        }
+    }
+
+    /// Starts the sidebar hidden below a 700-point window and shown above it, re-applying that
+    /// only when the window crosses the line — so the reader's own open or close survives every
+    /// other resize. The system's sidebar button is never removed, so a hidden sidebar is always
+    /// one tap away. Paths live on the coordinators, so toggling a column loses no place.
+    private func applySidebarDefault(forWindowWidth width: CGFloat) {
+        defer { windowWidth = width }
+
+        guard let show = AppBreakpoint.sidebarVisibilityChange(from: windowWidth, to: width) else {
+            return
+        }
+        columnVisibility = show ? .all : .detailOnly
     }
 
     /// The router's selection, as the optional binding a single-selection `List` asks for.

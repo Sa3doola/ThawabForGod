@@ -359,98 +359,13 @@ private struct NextPrayerCountdown: View {
 }
 
 #if DEBUG
-@MainActor
-private enum NextPrayerCardPreview {
-    @ViewBuilder
-    static func view(arabic: Bool = false, hasNight: Bool = true, hasCity: Bool = true) -> some View {
-        let store = InMemorySettingsStore()
-        let zone = TimeZone(identifier: "Africa/Cairo")!
-        let city = ManualPlace(
-            coordinates: Coordinates(latitude: 30.0626, longitude: 31.2497),
-            name: hasCity ? (arabic ? "القاهرة" : "Cairo") : nil,
-            timeZoneID: zone.identifier
-        )
-        let date = Calendar.gregorian(in: zone).date(
-            from: DateComponents(year: 2026, month: 6, day: 15, hour: 13)
-        )!
-        let model = HomeViewModel(
-            useCase: GetPrayerScheduleUseCase(repository: Repository(hasNight: hasNight)),
-            getLayout: GetHomeLayoutUseCase(repository: HomeLayoutRepository(settingsStore: store)),
-            coordinates: city.coordinates,
-            prayerLocation: { .manual(city) },
-            hijriDates: HijriDateService(timeZone: zone, events: []),
-            calculation: CalculationSettings(config: .default, settingsStore: store),
-            clock: Clock(now: date),
-            calendar: .gregorian(in: zone)
-        )
-        let _ = model.reload(coordinates: city.coordinates)
-        let l10n = localization(store: store, arabic: arabic)
-
-        if case .ready(let state) = model.phase {
-            NextPrayerCard(viewModel: model, state: state, open: {})
-                .padding()
-                .themed(ThemeManager(settingsStore: store))
-                .localized(l10n)
-                .environment(\.locale, Locale(identifier: arabic ? "ar" : "en"))
-                .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
-        }
-    }
-
-    private static func localization(store: InMemorySettingsStore, arabic: Bool) -> LocalizationManager {
-        let manager = LocalizationManager(
-            settingsStore: store,
-            numberFormatting: LocaleNumberFormattingService(),
-            timeFormatting: LocaleTimeFormattingService(),
-            language: arabic ? .arabic : .english
-        )
-        if arabic { manager.select(numberSystem: .arabicIndic) }
-        return manager
-    }
-
-    private nonisolated struct Repository: PrayerTimeRepositoring {
-        let hasNight: Bool
-
-        func schedule(
-            for coordinates: Coordinates,
-            date: Date,
-            config: CalculationConfig,
-            in timeZone: TimeZone
-        ) throws -> PrayerSchedule {
-            let calendar = Calendar.gregorian(in: timeZone)
-            let day = calendar.startOfDay(for: date)
-            let hours: [(Prayer, Int)] = [
-                (.fajr, 5), (.sunrise, 6), (.dhuhr, 12),
-                (.asr, 15), (.maghrib, 18), (.isha, 20)
-            ]
-            let times = hours.map { prayer, hour in
-                PrayerTime(prayer: prayer, date: calendar.date(byAdding: .hour, value: hour, to: day)!)
-            }
-            let night = hasNight ? NightTimes(
-                middleOfNight: calendar.date(byAdding: .hour, value: 24, to: day)!,
-                lastThirdOfNight: calendar.date(byAdding: .hour, value: 26, to: day)!
-            ) : nil
-            return PrayerSchedule(day: day, times: times, night: night)
-        }
-    }
-
-    private nonisolated struct Clock: ClockService {
-        let now: Date
-        func ticks(every interval: Duration) -> AsyncStream<Date> {
-            AsyncStream { $0.finish() }
-        }
-    }
-}
-
 #Preview("City and night times") {
-    NextPrayerCardPreview.view()
+    HomePreviewMatrix.hero()
 }
-
 #Preview("Night unavailable; city unnamed") {
-    NextPrayerCardPreview.view(hasNight: false, hasCity: false)
+    HomePreviewMatrix.hero(hasNight: false, hasCity: false)
 }
-
 #Preview("Arabic, Arabic-Indic digits, RTL") {
-    NextPrayerCardPreview.view(arabic: true)
+    HomePreviewMatrix.hero(language: .arabic)
 }
 #endif
-

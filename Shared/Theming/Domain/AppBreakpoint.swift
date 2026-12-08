@@ -5,6 +5,18 @@
 
 import Foundation
 
+/// Home's three arrangements, decided by the width Home itself is given — never by the device.
+///
+/// `compact` is one column with every card full width; `medium` is still one column but lets two
+/// adjacent short cards pair; `wide` is two columns under a split hero. See
+/// `AppBreakpoint.homeWidthClass(width:isAccessibilitySize:)` for where each begins and
+/// `docs/redesign/home/PLAN.md` §3.1 for which device lands where.
+nonisolated enum HomeWidthClass: Sendable, Equatable, CaseIterable {
+    case compact
+    case medium
+    case wide
+}
+
 /// Where the layout changes, and by how much.
 ///
 /// **Width, not size class.** The size class answers one question — tab bar or sidebar — and the
@@ -41,7 +53,71 @@ nonisolated enum AppBreakpoint {
     /// A grid adds a column rather than growing its cells any further.
     static let fourColumn: CGFloat = 1100
 
+    /// Home becomes two columns under a split hero.
+    ///
+    /// **Pinned between three devices**, which is why it is 860 and not a round number: the Mac's
+    /// default window gives Home 1100 − 220 = 880 and must be wide; the largest iPhone in landscape
+    /// gives it about 832 and must stay medium; an iPad mini in landscape gives it 913. Each margin
+    /// is a named test in `HomeWidthClassTests`, so moving this fails as "a device moved tier".
+    static let homeWide: CGFloat = 860
+
+    /// The sidebar's column, as `MainSplitView` asks for it: the reader can drag it between the
+    /// minimum and the maximum, and the ideal is what it starts at.
+    static let sidebarMinimum: CGFloat = 180
+    static let sidebarIdeal: CGFloat = 220
+    static let sidebarMaximum: CGFloat = 320
+
     // MARK: What each surface does with them
+
+    /// Whether the split view should start with its sidebar showing, for a window this wide
+    /// (redesign D2).
+    ///
+    /// **Below 700 points the sidebar starts hidden.** 700 is the ideal sidebar plus `cardsPair`:
+    /// the narrowest window in which a sidebar still leaves Home a medium-width column. Under it,
+    /// a sidebar turns the detail column into a phone — the unfolded Duo's 626-point reading would
+    /// give Home 406 — so the window starts on the detail alone and the system's sidebar button
+    /// stays in the toolbar. An iPad mini in portrait (744) and the Mac at its minimum (720) are
+    /// both above the line and keep theirs.
+    ///
+    /// The input is the **window**, measured outside the split view, never the detail column:
+    /// the detail column's width depends on this answer, and a rule measured on its own output
+    /// would oscillate.
+    static func sidebarStartsVisible(windowWidth: CGFloat) -> Bool {
+        windowWidth >= sidebarIdeal + cardsPair
+    }
+
+    /// What a resize should do to the sidebar: `true` to show it, `false` to hide it, `nil` to
+    /// leave the reader's own choice alone.
+    ///
+    /// The default is applied on the first measurement (`previous == nil`) and then **only when
+    /// the window crosses** the line in `sidebarStartsVisible(windowWidth:)`. A reader who opens
+    /// the sidebar at 626 points, or closes it at 900, keeps that through every resize that stays
+    /// on the same side — re-applying the default on every width change would undo their choice
+    /// the moment they nudged the window.
+    static func sidebarVisibilityChange(from previous: CGFloat?, to current: CGFloat) -> Bool? {
+        let starts = sidebarStartsVisible(windowWidth: current)
+        guard let previous else { return starts }
+
+        return sidebarStartsVisible(windowWidth: previous) == starts ? nil : starts
+    }
+
+    /// Home's arrangement, from the width Home measured for itself.
+    ///
+    /// The input is the detail column on iPad and Mac and the screen on iPhone — whatever Home is
+    /// actually given — so a sidebar the reader drags anywhere from 180 to 320 points lands Home in
+    /// the right class with no estimate involved. The size class is not consulted: it picks the
+    /// shell (tab bar or sidebar), and a half-width iPad and a phone share one while differing in
+    /// width.
+    ///
+    /// An accessibility text size is `compact` at **every** width, iPad and Mac included: the hero
+    /// stacks, the strip is 3 × 2 and the flow is one column, all following from this one answer.
+    static func homeWidthClass(width: CGFloat, isAccessibilitySize: Bool) -> HomeWidthClass {
+        guard !isAccessibilitySize else { return .compact }
+
+        if width >= homeWide { return .wide }
+        if width >= cardsPair { return .medium }
+        return .compact
+    }
 
     /// Home's card stack, as a number of columns.
     ///

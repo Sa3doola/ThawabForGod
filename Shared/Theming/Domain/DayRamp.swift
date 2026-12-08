@@ -126,6 +126,11 @@ nonisolated enum DayRamp {
         static let kickerOpacity: Double = 0.72
         static let railOpacity: Double = 0.2
         static let railFill = RampChannel(0xFFF0D6)
+        /// The ink on the next prayer's **filled** tile, which is `railFill` — cream, opaque, at
+        /// every stop of the ramp. White ink on cream is no contrast at all, so the one tile that
+        /// is filled takes the one dark ink: a warm near-black from the same family as the ramp's
+        /// night end, about 14 : 1 on cream (`DayRampTests` holds it above 4.5 : 1).
+        static let onRail = RampChannel(0x2A2018)
         /// The lattice laid over the ramp. Warm, not white — the motif is meant to read as
         /// tilework catching the light rather than as a grid drawn on top of it.
         static let lattice = RampChannel(0xFFEBC8)

@@ -4,6 +4,7 @@
 //
 
 import CoreGraphics // CGFloat; MEMBER_IMPORT_VISIBILITY means it is not re-exported
+import SwiftUI // Font.TextStyle, for the display step's scaling style
 import Testing
 @testable import ThawabForGod
 
@@ -47,6 +48,7 @@ struct AppBreakpointTests {
     func accessibilityTextCollapsesEveryGridAtEveryWidth(width: CGFloat) {
         #expect(AppBreakpoint.homeBoardColumns(width: width, isAccessibilitySize: true) == 1)
         #expect(AppBreakpoint.chapterGridColumns(width: width, isAccessibilitySize: true) == 1)
+        #expect(AppBreakpoint.homeWidthClass(width: width, isAccessibilitySize: true) == .compact)
     }
 
     /// The one exception: the six-times strip stays a grid when it collapses, because three
@@ -98,6 +100,8 @@ struct AppBreakpointTests {
         #expect(AppBreakpoint.cardsPair < AppBreakpoint.sidebar)
         #expect(AppBreakpoint.sidebar < AppBreakpoint.grids)
         #expect(AppBreakpoint.grids < AppBreakpoint.fourColumn)
+        #expect(AppBreakpoint.grids < AppBreakpoint.homeWide)
+        #expect(AppBreakpoint.homeWide < AppBreakpoint.fourColumn)
     }
 
     @Test func aColumnOfScriptureIsNarrowerThanTheCardStackIsWide() {
@@ -158,7 +162,7 @@ struct AppTextStyleMetricsTests {
     /// "these are the numbers the design specified". Anything that drifts from the board drifts
     /// from the design, and this is the only place that would notice.
     @Test(arguments: [
-        (AppTextStyle.largeTitle, CGFloat(34)), (.title, 28), (.title2, 22), (.title3, 20),
+        (AppTextStyle.display, CGFloat(40)), (.largeTitle, 34), (.title, 28), (.title2, 22), (.title3, 20),
         (.headline, 17), (.body, 17), (.callout, 16), (.subheadline, 15),
         (.footnote, 13), (.caption, 12)
     ])
@@ -169,5 +173,12 @@ struct AppTextStyleMetricsTests {
     /// And every step is covered by that table, so adding a case cannot slip past it.
     @Test func everyStepHasASize() {
         #expect(AppTextStyle.allCases.allSatisfy { $0.nominalSize > 0 })
+    }
+
+    /// The display number is the one size on the screen above the large title, and it scales as
+    /// the large title does — so at every Dynamic Type size it stays the biggest thing there.
+    @Test func theDisplayStepIsTheLargestAndScalesWithTheLargeTitle() {
+        #expect(AppTextStyle.allCases.allSatisfy { $0 == .display || $0.nominalSize < AppTextStyle.display.nominalSize })
+        #expect(AppTextStyle.display.textStyle == .largeTitle)
     }
 }

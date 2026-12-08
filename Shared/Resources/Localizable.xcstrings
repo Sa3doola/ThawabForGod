@@ -125,7 +125,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⁦%1$@ / %2$@⁩"
+            "value" : "⁦%1$@⁩ من ⁦%2$@⁩"
           }
         },
         "en" : {
@@ -3655,6 +3655,23 @@
         }
       }
     },
+    "home_activity_place": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⁦%1$@⁩ — ⁦%2$@⁩"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@"
+          }
+        }
+      }
+    },
     "home_calendar_hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3821,6 +3838,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Customize home"
+          }
+        }
+      }
+    },
+    "home_location_fallback": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الموقع الحالي"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current location"
+          }
+        }
+      }
+    },
+    "home_reading_place": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⁦%1$@⁩ — ⁦%2$@⁩"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@"
           }
         }
       }
@@ -5470,6 +5521,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next prayer"
+          }
+        }
+      }
+    },
+    "next_prayer_tomorrow_eyebrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⁦%@⁩ · غدًا"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · tomorrow"
           }
         }
       }
@@ -7476,6 +7544,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prayer times can't be calculated for this location today."
+          }
+        }
+      }
+    },
+    "prayer_times_unavailable_hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قد يساعد تغيير الموقع أو طريقة الحساب."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing your location or calculation method may help."
           }
         }
       }
@@ -12168,6 +12253,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Time remaining"
+          }
+        }
+      }
+    },
+    "tip_home_customize_message": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المس قسمًا مطولًا لترتيب صفحتك الرئيسية."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Touch and hold a section to arrange your Home."
+          }
+        }
+      }
+    },
+    "tip_home_customize_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خصّص صفحتك الرئيسية"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make Home yours"
           }
         }
       }

@@ -28,8 +28,14 @@ nonisolated extension RampChannel {
 ///
 /// The glow sits at the *trailing* corner rather than the right, so it mirrors with the layout:
 /// the Arabic build reads from the right and the light has to come from where the reading starts.
+///
+/// **`showsGlow` is off on Home only** (redesign D5). On a full-width card the glow reads as a
+/// smudge, and at Isha it is a sun at night. The widget, the notification artwork and the menu bar
+/// keep it, which is why the default is `true`: changing a shared drawing silently would change
+/// two other surfaces nobody was looking at.
 struct DayRampBackground: View {
     let stop: DayRampStop
+    var showsGlow: Bool = true
 
     /// The glow sits at the trailing corner, so it has to mirror. `offset` is in absolute
     /// points and does not flip on its own — this is what flips it.
@@ -46,7 +52,9 @@ struct DayRampBackground: View {
             endPoint: .bottomTrailing
         )
         .overlay(alignment: .topTrailing) {
-            sun
+            if showsGlow {
+                sun
+            }
         }
         // The lattice and the glow are both drawn past the edges; the card's own shape is what
         // decides where they stop.
@@ -72,19 +80,54 @@ struct DayRampBackground: View {
 }
 
 #Preview("Day ramp") {
-    VStack(spacing: 12) {
+    DayRampPreviewColumn(showsGlow: true)
+}
+
+#Preview("Day ramp, no glow (Home)") {
+    DayRampPreviewColumn(showsGlow: false)
+}
+
+#Preview("Filled tile ink on every stop") {
+    VStack(spacing: AppSpacing.sm) {
         ForEach(Prayer.allCases) { prayer in
-            DayRampBackground(stop: DayRamp.stop(for: prayer))
-                .frame(height: 96)
-                .clipShape(.rect(cornerRadius: AppRadius.lg))
-                .overlay(alignment: .bottomLeading) {
-                    Text(prayer.rawValue.capitalized)
-                        .font(.headline)
-                        .foregroundStyle(DayRamp.Ink.primary.color)
-                        .padding(AppSpacing.md)
-                }
-                
+            HStack {
+                Text(verbatim: prayer.rawValue.capitalized)
+                    .appFont(.headline)
+                    .foregroundStyle(Theme.fallback.onDayRamp.textPrimary)
+                Spacer()
+                Text(verbatim: "5:10")
+                    .appFont(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.fallback.onRailInk)
+                    .padding(AppSpacing.sm)
+                    .appTile(Theme.fallback.onDayRamp.accent)
+            }
+            .padding(AppSpacing.md)
+            .background { DayRampBackground(stop: DayRamp.stop(for: prayer), showsGlow: false) }
+            .clipShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
         }
     }
-    .padding()
+    .padding(AppSpacing.lg)
+}
+
+/// The six stops, one card each — the canvas for anything that draws on the ramp.
+private struct DayRampPreviewColumn: View {
+    let showsGlow: Bool
+
+    var body: some View {
+        VStack(spacing: AppSpacing.md) {
+            ForEach(Prayer.allCases) { prayer in
+                DayRampBackground(stop: DayRamp.stop(for: prayer), showsGlow: showsGlow)
+                    .frame(height: 96)
+                    .clipShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
+                    .overlay(alignment: .bottomLeading) {
+                        Text(verbatim: prayer.rawValue.capitalized)
+                            .appFont(.headline)
+                            .foregroundStyle(DayRamp.Ink.primary.color)
+                            .padding(AppSpacing.md)
+                    }
+            }
+        }
+        .padding(AppSpacing.lg)
+    }
 }
