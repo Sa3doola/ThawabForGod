@@ -210,4 +210,36 @@ struct LocalizationManagerTests {
         #expect(manager.string(.appName) == "Noor" || manager.string(.appName) == "نور")
         #expect(manager.string(.settingsTitle) != L10nKey.settingsTitle.rawValue)
     }
+
+    @Test func bothMonthHeadersUseTheSelectedArabicIndicDigits() {
+        let manager = makeManager(language: .arabic)
+        manager.select(numberSystem: .arabicIndic)
+        let zone = TimeZone(identifier: "Africa/Cairo")!
+        let calendar = Calendar.gregorian(in: zone)
+        let first = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6))!
+        let last = calendar.date(from: DateComponents(year: 2026, month: 8, day: 4))!
+        let gregorian = manager.prayerMonthRange(.gregorian(first: first, last: last), in: zone)
+        let hijri = manager.prayerMonthRange(
+            .hijri(first: HijriDate(day: 16, month: .rajab, year: 1447),
+                   last: HijriDate(day: 14, month: .shaban, year: 1447)), in: zone
+        )
+        #expect(gregorian.contains("٢٠٢٦"))
+        #expect(gregorian.contains("٦"))
+        #expect(hijri.contains("١٤٤٧"))
+        #expect(hijri.contains("١٦"))
+        #expect(hijri.contains("١٤"))
+        for text in [gregorian, hijri] {
+            #expect(!text.unicodeScalars.contains { (48...57).contains($0.value) })
+            #expect(text.contains(DateRangeText.isolateStart))
+            #expect(text.contains(DateRangeText.isolateEnd))
+        }
+    }
+
+    @Test(arguments: AppLanguage.allCases)
+    func monthHeadingFormatShipsInBothLanguages(_ language: AppLanguage) throws {
+        let bundle = try catalog(for: language)
+        let format = string(.prayerMonthHeadingFormat, in: bundle, locale: language.locale)
+        #expect(format.contains("%1$@"))
+        #expect(format.contains("%2$@"))
+    }
 }

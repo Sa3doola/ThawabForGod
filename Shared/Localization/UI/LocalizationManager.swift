@@ -121,19 +121,18 @@ final class LocalizationManager {
         timeFormatting.calendarNumberString(value, system: numberSystem)
     }
 
+    func monthName(_ date: Date, in timeZone: TimeZone) -> String {
+        timeFormatting.monthName(date, in: timeZone, language: language)
+    }
+
     func prayerMonthRange(_ range: PrayerMonth.OtherCalendarRange, in timeZone: TimeZone) -> String {
         let number: (Int, Bool) -> String = { [self] value, _ in calendarNumberString(value) }
         switch range {
         case .gregorian(let first, let last):
             let calendar = Calendar.gregorian(in: timeZone)
-            let formatter = DateFormatter()
-            formatter.locale = language.locale
-            formatter.calendar = calendar
-            formatter.timeZone = timeZone
-            formatter.setLocalizedDateFormatFromTemplate("LLLL")
             return DateRangeText.gregorian(
                 from: first, to: last, calendar: calendar,
-                monthName: formatter.string(from:), number: number
+                monthName: { [self] in monthName($0, in: timeZone) }, number: number
             )
         case .hijri(let first, let last):
             return DateRangeText.hijri(

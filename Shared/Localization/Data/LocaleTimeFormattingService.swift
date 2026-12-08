@@ -48,6 +48,7 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
     private enum ZonedKind: Hashable {
         case time(ClockFormat)
         case date
+        case month
     }
 
     private struct ZonedKey: Hashable {
@@ -161,6 +162,11 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
         plainFormatters[system]?.string(from: NSNumber(value: value)) ?? ""
     }
 
+    func monthName(_ date: Date, in timeZone: TimeZone, language: AppLanguage) -> String {
+        let key = ZonedKey(kind: .month, language: language, system: .latin, zone: timeZone.identifier)
+        return zonedFormatter(for: key, timeZone: timeZone).string(from: date)
+    }
+
     func timeString(
         from date: Date,
         language: AppLanguage,
@@ -230,6 +236,9 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
             case .date:
                 formatter.calendar = .gregorian(in: timeZone)
                 formatter.setLocalizedDateFormatFromTemplate("dMMMMy")
+            case .month:
+                formatter.calendar = .gregorian(in: timeZone)
+                formatter.setLocalizedDateFormatFromTemplate("LLLL")
             }
 
             // Last, so nothing set above can hand the formatter a different zone.

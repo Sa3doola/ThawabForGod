@@ -4,12 +4,20 @@ import Observation
 @Observable
 @MainActor
 final class PrayerMonthViewModel {
+    struct PlaceKey: Equatable {
+        let coordinates: Coordinates
+        let timeZone: TimeZone
+    }
+
     private(set) var month: PrayerMonth?
     private(set) var kind: PrayerMonthKind
     private(set) var timeZone: TimeZone
     private(set) var today: Date
 
-    var currentPlace: PrayerPlace { place() }
+    var placeKey: PlaceKey {
+        let current = place()
+        return PlaceKey(coordinates: current.coordinates, timeZone: current.timeZone)
+    }
     var config: CalculationConfig { calculation.config }
     var previous: PrayerMonthKind? { useCase().previous(kind) }
     var next: PrayerMonthKind? { useCase().next(kind) }
@@ -46,6 +54,25 @@ final class PrayerMonthViewModel {
         timeZone = zone
         today = calendar.startOfDay(for: instant)
         month = makeUseCase(zone).month(kind, coordinates: current.coordinates, config: calculation.config)
+    }
+
+    /// The view owns this clock stream; leaving the pushed screen cancels it.
+    func start() async {
+        load()
+        for await _ in clock.ticks(every: .seconds(1)) {
+            tick()
+        }
+    }
+
+    func tick() {
+        let zone = place().timeZone
+        let civilDay = Calendar.gregorian(in: zone).startOfDay(for: clock.now)
+        guard zone != timeZone || civilDay != today else { return }
+        let wasShowingToday = month?.days.contains(where: { $0.date == today }) ?? false
+        if wasShowingToday {
+            kind = makeUseCase(zone).kind(kind.calendar, containing: clock.now)
+        }
+        load()
     }
 
     func goPrevious() {

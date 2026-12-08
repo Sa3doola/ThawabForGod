@@ -242,6 +242,7 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case reminderWindowEndTitle = "reminder_window_end_title"
     case reminderWindowEndBody = "reminder_window_end_body"
     case prayerMonthTitle = "prayer_month_title"
+    case prayerMonthHeadingFormat = "prayer_month_heading_format"
     case hijriMonthOption = "hijri_month_option"
     case gregorianMonthOption = "gregorian_month_option"
     case previousMonthAction = "previous_month_action"

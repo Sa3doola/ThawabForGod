@@ -109,28 +109,51 @@ struct PrayerMonthViewModelTests {
         #expect(last.next == nil)
     }
 
-    @Test func bothHeadersFollowSelectedArabicIndicDigits() {
+    @Test func reopeningNextMonthCreatesATodayMonthModel() throws {
         let store = InMemorySettingsStore()
-        let l10n = LocalizationManager(
-            settingsStore: store,
-            numberFormatting: LocaleNumberFormattingService(),
-            timeFormatting: LocaleTimeFormattingService(),
-            language: .arabic
-        )
-        l10n.select(numberSystem: .arabicIndic)
-        let calendar = Calendar.gregorian(in: cairo)
-        let first = calendar.date(from: DateComponents(year: 2026, month: 7, day: 6))!
-        let last = calendar.date(from: DateComponents(year: 2026, month: 8, day: 4))!
-        let gregorian = l10n.prayerMonthRange(.gregorian(first: first, last: last), in: cairo)
-        let hijri = l10n.prayerMonthRange(
-            .hijri(first: HijriDate(day: 16, month: .rajab, year: 1447),
-                   last: HijriDate(day: 14, month: .shaban, year: 1447)), in: cairo
-        )
-        for text in [gregorian, hijri] {
-            #expect(text.contains("١٤") || text.contains("٢٠٢٦"))
-            #expect(text.contains(DateRangeText.isolateStart))
-            #expect(text.contains(DateRangeText.isolateEnd))
-            #expect(!text.contains("2026"))
+        let calculation = CalculationSettings(config: .default, settingsStore: store)
+        let clock = TestClock(PrayerTimeFixtures.day(2026, 7, 15))
+        let makeModel = {
+            self.model(place: { self.place(self.cairo) }, calculation: calculation,
+                       repository: StubPrayerTimeRepository(), clock: clock)
         }
+        let firstOpen = makeModel()
+        firstOpen.load()
+        guard case .hijri(let key) = firstOpen.kind else {
+            Issue.record("Expected the initial Hijri month")
+            return
+        }
+        firstOpen.goNext()
+        let nextDay = try #require(HijriCalendarService(timeZone: cairo)
+            .monthGrid(for: key.next, firstWeekday: 1)?.days.first?.gregorian)
+        clock.move(to: nextDay)
+
+        let reopened = makeModel()
+        reopened.load()
+        #expect(reopened !== firstOpen)
+        #expect(reopened.kind == .hijri(key.next))
+        #expect(reopened.month?.days.filter(reopened.isToday).count == 1)
+    }
+
+    @Test func tickAtPlaceMidnightMovesTheCurrentMonthAndTodayMarker() throws {
+        let store = InMemorySettingsStore()
+        let calendar = Calendar.gregorian(in: cairo)
+        let key = HijriCalendarService(timeZone: cairo).monthKey(containing: PrayerTimeFixtures.day(2026, 7, 15))
+        let finalDay = try #require(HijriCalendarService(timeZone: cairo)
+            .monthGrid(for: key, firstWeekday: 1)?.days.last?.gregorian)
+        let clock = TestClock(try #require(calendar.date(byAdding: .minute, value: 1439, to: finalDay)))
+        let month = model(
+            place: { place(cairo) },
+            calculation: CalculationSettings(config: .default, settingsStore: store),
+            repository: StubPrayerTimeRepository(), clock: clock
+        )
+        month.load()
+        #expect(month.kind == .hijri(key))
+
+        clock.move(to: try #require(calendar.date(byAdding: .day, value: 1, to: finalDay)))
+        month.tick()
+
+        #expect(month.kind == .hijri(key.next))
+        #expect(month.month?.days.filter(month.isToday).count == 1)
     }
 }

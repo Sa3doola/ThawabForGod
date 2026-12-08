@@ -1,59 +1,48 @@
 import SwiftUI
 
 struct PrayerMonthView: View {
-    let viewModel: PrayerMonthViewModel
+    @State private var viewModel: PrayerMonthViewModel
+
+    init(viewModel: PrayerMonthViewModel) {
+        _viewModel = State(initialValue: viewModel)
+    }
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ScrollViewReader { proxy in
-            List {
-                Section {
-                    HStack {
-                        Button { viewModel.goPrevious() } label: {
-                            Label(l10n.string(.previousMonthAction), systemImage: "chevron.backward")
+        VStack(spacing: 0) {
+            monthNavigation
+
+            ScrollViewReader { proxy in
+                List {
+                    Section {
+                        if let month = viewModel.month {
+                            Text(l10n.prayerMonthRange(month.otherCalendarRange, in: viewModel.timeZone))
+                                .appFont(.subheadline)
+                                .foregroundStyle(theme.textSecondary)
                         }
-                        .disabled(viewModel.previous == nil)
-                        Spacer()
-                        Text(monthTitle)
-                            .appFont(.title3, weight: .semibold)
-                        Spacer()
-                        Button { viewModel.goNext() } label: {
-                            Label(l10n.string(.nextMonthAction), systemImage: "chevron.forward")
+
+                        Button { viewModel.toggleCalendar() } label: {
+                            Label(
+                                l10n.string(viewModel.kind.calendar == .hijri ? .gregorianMonthOption : .hijriMonthOption),
+                                systemImage: "calendar"
+                            )
                         }
-                        .disabled(viewModel.next == nil)
                     }
-                    .labelStyle(.iconOnly)
 
                     if let month = viewModel.month {
-                        Text(l10n.prayerMonthRange(month.otherCalendarRange, in: viewModel.timeZone))
-                            .appFont(.subheadline)
-                            .foregroundStyle(theme.textSecondary)
-                    }
-
-                    Button { viewModel.toggleCalendar() } label: {
-                        Label(
-                            l10n.string(viewModel.kind.calendar == .hijri ? .gregorianMonthOption : .hijriMonthOption),
-                            systemImage: "calendar"
-                        )
+                        ForEach(month.days) { day in
+                            dayRow(day)
+                                .id(day.date)
+                                .listRowBackground(viewModel.isToday(day) ? theme.accent.opacity(0.12) : nil)
+                        }
                     }
                 }
-
-                if let month = viewModel.month {
-                    ForEach(month.days) { day in
-                        dayRow(day)
-                            .id(day.date)
-                            .listRowBackground(viewModel.isToday(day) ? theme.accent.opacity(0.12) : Color.clear)
-                    }
-                }
-            }
-            .onChange(of: viewModel.month?.kind) { _, _ in scrollToToday(proxy) }
-            .onChange(of: viewModel.currentPlace) { _, _ in viewModel.load() }
-            .onChange(of: viewModel.config) { _, _ in viewModel.load() }
-            .onAppear {
-                viewModel.load()
-                scrollToToday(proxy)
+                .onChange(of: viewModel.month?.kind) { _, _ in scrollToToday(proxy) }
+                .onChange(of: viewModel.placeKey) { _, _ in viewModel.load() }
+                .onChange(of: viewModel.config) { _, _ in viewModel.load() }
+                .task { await viewModel.start() }
             }
         }
         .navigationTitle(l10n.string(.prayerMonthTitle))
@@ -62,19 +51,39 @@ struct PrayerMonthView: View {
         #endif
     }
 
+    private var monthNavigation: some View {
+        HStack {
+            Button { viewModel.goPrevious() } label: {
+                Label(l10n.string(.previousMonthAction), systemImage: "chevron.backward")
+            }
+            .buttonStyle(.borderless)
+            .disabled(viewModel.previous == nil)
+            Spacer()
+            Text(monthTitle)
+                .appFont(.title3, weight: .semibold)
+                .accessibilityIdentifier("prayerMonth.heading")
+            Spacer()
+            Button { viewModel.goNext() } label: {
+                Label(l10n.string(.nextMonthAction), systemImage: "chevron.forward")
+            }
+            .buttonStyle(.borderless)
+            .disabled(viewModel.next == nil)
+        }
+        .labelStyle(.iconOnly)
+        .padding(AppSpacing.md)
+    }
+
     private var monthTitle: String {
         switch viewModel.kind {
         case .hijri(let key):
-            return "\(l10n.string(key.month.labelKey)) \(l10n.calendarNumberString(key.year))"
+            return l10n.string(.prayerMonthHeadingFormat,
+                               l10n.string(key.month.labelKey), l10n.calendarNumberString(key.year))
         case .gregorian(let key):
             let calendar = Calendar.gregorian(in: viewModel.timeZone)
             guard let date = calendar.date(from: DateComponents(year: key.year, month: key.month, day: 1)) else { return "" }
-            let formatter = DateFormatter()
-            formatter.locale = l10n.language.locale
-            formatter.calendar = calendar
-            formatter.timeZone = viewModel.timeZone
-            formatter.setLocalizedDateFormatFromTemplate("LLLL")
-            return "\(formatter.string(from: date)) \(l10n.calendarNumberString(key.year))"
+            return l10n.string(.prayerMonthHeadingFormat,
+                               l10n.monthName(date, in: viewModel.timeZone),
+                               l10n.calendarNumberString(key.year))
         }
     }
 
@@ -83,6 +92,11 @@ struct PrayerMonthView: View {
             HStack {
                 Text(l10n.dateString(day.date, in: viewModel.timeZone))
                     .appFont(.headline)
+                if viewModel.isToday(day) {
+                    Text(l10n.string(.calendarToday))
+                        .appFont(.caption, weight: .semibold)
+                        .foregroundStyle(theme.accent)
+                }
                 Spacer()
                 Text(HijriDateLabel.text(for: day.hijri, l10n: l10n))
                     .appFont(.subheadline)
@@ -103,7 +117,7 @@ struct PrayerMonthView: View {
                     }
                 }
             } else {
-                Text("—")
+                Text(verbatim: "—")
                     .foregroundStyle(theme.textSecondary)
                     .accessibilityLabel(l10n.string(.prayerTimesUnavailable))
             }

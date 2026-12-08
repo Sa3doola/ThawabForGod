@@ -930,14 +930,11 @@ final class AppContainer {
 
     private var cachedTodayPrayerTimesViewModel: TodayPrayerTimesViewModel?
 
-    private var cachedPrayerMonthViewModel: PrayerMonthViewModel?
-
     func prayerMonthViewModel() -> PrayerMonthViewModel {
-        if let cachedPrayerMonthViewModel { return cachedPrayerMonthViewModel }
         let home = homeViewModel()
         let store = settingsStore
         let repository = prayerTimeRepository
-        let model = PrayerMonthViewModel(
+        return PrayerMonthViewModel(
             makeUseCase: { zone in
                 let offset: @Sendable () -> Int = { HijriDayOffset.current(in: store) }
                 return GetPrayerMonthUseCase(
@@ -958,8 +955,6 @@ final class AppContainer {
             },
             clock: clock
         )
-        cachedPrayerMonthViewModel = model
-        return model
     }
 
     /// Today's times use the same live place and calculation settings as Home.

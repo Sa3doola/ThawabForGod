@@ -14,6 +14,9 @@ import Foundation
 nonisolated protocol TimeFormattingService: Sendable {
     /// A day or year in the chosen calendar digits, without grouping.
     func calendarNumberString(_ value: Int, system: NumberSystem) -> String
+
+    /// A full Gregorian month name in the place's time zone, without tying digits to language.
+    func monthName(_ date: Date, in timeZone: TimeZone, language: AppLanguage) -> String
     /// A clock time — `5:42 AM`, `٥:٤٢ ص`.
     ///
     /// - Parameter clock: 12- or 24-hour form. `.system` leaves it to the locale, which is the

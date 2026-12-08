@@ -29,6 +29,8 @@ I haven't run this on a device. It is the standard SwiftUI `List` behaviour, not
 
 **Fix:** `.buttonStyle(.borderless)` on both buttons, or move prev/next into the toolbar or a header outside the `List`. Then check by tapping each chevron on an iPhone simulator. This is also a good step for T14's smoke flow.
 
+**Fixed:** The navigation header is outside the `List`, and both buttons use `.borderless`. `PrayerMonthChevronTests` tapped Next and Previous on the iPhone 18 Pro simulator and verified each heading change.
+
 ### Medium: the cached view model opens on a stale month and loses "today"
 
 `AppContainer.prayerMonthViewModel()` builds the view model once and caches it for the app's lifetime (`AppContainer.swift`, `cachedPrayerMonthViewModel`). `AppSectionView` asks for it while building Home, so it is created at **launch**. `kind` is set once, in `init`, to the Hijri month containing that moment (`PrayerMonthViewModel.swift:35`). `load()` keeps `kind` and only recomputes `today`. Two things follow:
@@ -45,11 +47,15 @@ Also, `today` is set only in `load()`, so a screen left open across the place's 
 
 Add a test: build the view model, advance the clock into the next month, open the screen again, and assert that `month` contains `today`.
 
+**Fixed:** `AppContainer` creates a new month model per push, held by that destination's `@State`. The view runs a place-zone day tick while open. Tests cover reopening in the next month and crossing the place's midnight.
+
 ### Low: `Text("—")` is a localizable literal
 
 The placeholder for a day with no schedule is `Text("—")` (`PrayerMonthView.swift:106`). That is a `LocalizedStringKey`. Xcode has already extracted it into `Localizable.xcstrings` as a new key with an auto-generated comment. That change is sitting uncommitted in the main working tree, and it also strips the file's final newline.
 
 **Fix:** `Text(verbatim: "—")`. It is a glyph, not a word, and the row's `accessibilityLabel` already says `.prayerTimesUnavailable`. Then discard the catalog change.
+
+**Fixed:** The placeholder is verbatim text, and the extracted `—` catalog key was removed.
 
 ### Low: month names come from a new `DateFormatter` per call, in two places
 
@@ -64,6 +70,8 @@ The title is also assembled by interpolation, `"\(name) \(year)"`, so its word o
 
 **Fix:** add a cached, per-zone `monthName(_:in:language:)` to `TimeFormattingService`, beside its other per-zone formatters (T17), and use it from both places. Build the title from a format key.
 
+**Fixed:** `TimeFormattingService.monthName(_:in:language:)` uses the existing locked zone cache. Both title and range call it; the title uses the Arabic and English `prayer_month_heading_format` key.
+
 ### Low: "today" is marked by colour alone, and the other rows lose their background
 
 `.listRowBackground(viewModel.isToday(day) ? theme.accent.opacity(0.12) : Color.clear)` (line 47) causes two problems:
@@ -73,12 +81,16 @@ The title is also assembled by interpolation, `"\(name) \(year)"`, so its word o
 
 **Fix:** pass `nil` for ordinary rows, which keeps the default background. Mark today with something non-colour as well, such as a "Today" label or `.accessibilityAddTraits(.isSelected)` with an accessibility value.
 
+**Fixed:** Ordinary rows pass `nil` for their background. Today's row has a localized, readable Today label as well as its tint.
+
 ### Low: redundant reloads
 
 - **Sheet dismissal:** the sheet's `onDismiss` reloads Today and the month (`HomeCoordinatorView.swift`). Today is already reloaded by apply's step 3 (`reloadPrayerScreens`, REVIEW-T4). The month reloads in `onAppear` and on `.onChange(of: viewModel.config)` and `.onChange(of: viewModel.currentPlace)`. The `onDismiss` reload also runs after Cancel, when nothing changed. Each month reload is about 30 Adhan schedules on the main actor.
 - **Place name:** `currentPlace` includes `name: home.placeName`, so a geocoded name arriving reloads the whole month.
 
 **Fix:** drop the `onDismiss` reload, or limit it to an apply. If the month should follow settings while hidden, add it to `reloadPrayerScreens`. Compare coordinates and zone rather than the whole `PrayerPlace`.
+
+**Fixed:** The sheet dismissal reload was removed. The month view watches a key containing only coordinates and time zone, so a place-name update does not recompute the month.
 
 ### Low: the header digit test passes on either half
 
@@ -90,6 +102,8 @@ The title is also assembled by interpolation, `"\(name) \(year)"`, so its word o
 The test also lives in `PrayerMonthViewModelTests`, though it tests `LocalizationManager`.
 
 **Fix:** assert that neither string contains any ASCII digit (`text.allSatisfy { !("0"..."9").contains($0) }`), and that each contains its expected Arabic-Indic year.
+
+**Fixed:** The test lives in `LocalizationManagerTests` and checks both expected years and days, no ASCII digits, and both directional isolates.
 
 ## Criteria checked
 

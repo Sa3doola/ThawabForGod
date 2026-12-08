@@ -169,4 +169,16 @@ struct TimeFormattingTests {
 
         #expect(formatted.contains("١٧"))
     }
+
+    @Test func monthNameUsesThePlacesCivilMonth() {
+        let instant = Calendar.gregorian(in: .gmt).date(
+            from: DateComponents(year: 2026, month: 7, day: 31, hour: 23)
+        )!
+        let cairo = TimeZone(identifier: "Africa/Cairo")!
+        let newYork = TimeZone(identifier: "America/New_York")!
+
+        #expect(service.monthName(instant, in: cairo, language: .english) == "August")
+        #expect(service.monthName(instant, in: newYork, language: .english) == "July")
+        #expect(service.monthName(instant, in: cairo, language: .english) == "August")
+    }
 }

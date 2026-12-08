@@ -36,7 +36,7 @@ struct HomeCoordinatorView: View {
     let customizationViewModel: HomeCustomizationViewModel
 
     let todayPrayerTimesViewModel: TodayPrayerTimesViewModel
-    let prayerMonthViewModel: PrayerMonthViewModel
+    let makePrayerMonthViewModel: () -> PrayerMonthViewModel
     let makePrayerSettingsViewModel: () -> PrayerSettingsViewModel
     let makeLocationPickerViewModel: (PrayerSettingsViewModel) -> LocationPickerViewModel
     let notificationService: any NotificationService
@@ -58,10 +58,7 @@ struct HomeCoordinatorView: View {
 //                .toolbar { toolbar }
                 .navigationDestination(for: HomeCoordinator.Destination.self, destination: destination)
         }
-        .sheet(isPresented: $coordinator.isShowingPrayerSettings, onDismiss: {
-            todayPrayerTimesViewModel.load()
-            prayerMonthViewModel.load()
-        }) {
+        .sheet(isPresented: $coordinator.isShowingPrayerSettings) {
             prayerSettingsSheet
         }
     }
@@ -114,7 +111,7 @@ struct HomeCoordinatorView: View {
             )
 
         case .prayerMonth:
-            PrayerMonthView(viewModel: prayerMonthViewModel)
+            PrayerMonthView(viewModel: makePrayerMonthViewModel())
         }
     }
 
