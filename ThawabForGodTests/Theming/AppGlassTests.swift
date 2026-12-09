@@ -47,47 +47,65 @@ struct AppGlassTests {
 
     // MARK: Contrast
 
-    /// The strongest wash over the page, in both appearances and every accent: body and secondary
-    /// text at WCAG AA (4.5:1), and the accent glyph at 3:1 (non-text, 1.4.11).
+    /// The strongest wash, in both appearances and every accent: body text and the secondary ink
+    /// glass surfaces use at WCAG AA (4.5:1), and the accent glyph at 3:1 (non-text, 1.4.11).
     ///
-    /// Composited over `background` because that is what the material path draws on; the glass
-    /// path cannot be computed and is checked on the rendered previews instead.
+    /// Composited over both opaque grounds a glass card can sit nearest to — the page
+    /// (`background`, what the material path draws on) and `surface` (the solid fallback, and the
+    /// lighter of the two in dark mode, so the harder ground for light ink). The glass path cannot
+    /// be computed and is checked on the rendered previews instead.
     @Test(arguments: AccentPalette.allCases, [ColorScheme.light, .dark])
     func theStrongestTintKeepsTextLegible(palette: AccentPalette, scheme: ColorScheme) {
         let theme = Theme(accent: palette)
-        let ground = Self.over(theme.accent.opacity(AppGlassTint.strong.opacity), theme.background, scheme: scheme)
+        for ground in [theme.background, theme.surface] {
+            let tinted = Self.over(theme.accent.opacity(AppGlassTint.strong.opacity), ground, scheme: scheme)
 
-        #expect(Self.ratio(theme.textPrimary, on: ground, scheme: scheme) >= 4.5, "textPrimary, \(palette), \(scheme)")
-        #expect(Self.ratio(theme.accent, on: ground, scheme: scheme) >= 3, "accent glyph, \(palette), \(scheme)")
-
-        let secondary = Self.ratio(theme.textSecondary, on: ground, scheme: scheme)
-        if scheme == .light {
-            // Light `TextSecondary` (#7A7168) is already 4.48:1 on the bare page (#FBF7F1), so no
-            // step of wash can meet 4.5 — and the strongest takes it to about 3.9. The fix is the
-            // token, which is the owner's call. Recorded rather than relaxed, so the suite goes red
-            // ("known issue not recorded") the day the token is fixed.
-            withKnownIssue("light TextSecondary is under 4.5:1 on the page itself") {
-                #expect(secondary >= 4.5, "textSecondary, \(palette), \(scheme)")
-            }
-        } else {
-            #expect(secondary >= 4.5, "textSecondary, \(palette), \(scheme)")
+            #expect(Self.ratio(theme.textPrimary, on: tinted, scheme: scheme) >= 4.5, "textPrimary, \(palette), \(scheme)")
+            #expect(Self.ratio(theme.textSecondaryOnGlass, on: tinted, scheme: scheme) >= 4.5, "textSecondaryOnGlass, \(palette), \(scheme)")
+            #expect(Self.ratio(theme.accent, on: tinted, scheme: scheme) >= 3, "accent glyph, \(palette), \(scheme)")
         }
     }
 
-    /// The finding behind the known issue above, pinned on its own: the token itself, with no
-    /// tint, sits just under AA in light mode — and the tint costs it no more than the steps allow.
-    @Test(arguments: AccentPalette.allCases)
-    func lightSecondaryTextIsJustUnderAAOnThePageItself(palette: AccentPalette) {
-        let theme = Theme(accent: palette)
+    /// Why the glass ink exists: light `TextSecondary` (#7A7168) is 4.48:1 on the bare page, so no
+    /// wash can leave it at AA. The glass ink is the darker of the two in light mode; the
+    /// app-wide token is deliberately left as it is.
+    @Test func theGlassInkIsDarkerThanTextSecondaryInLight() {
+        let theme = Theme.fallback
         let page = Self.over(theme.background, theme.background, scheme: .light)
         let tinted = Self.over(theme.accent.opacity(AppGlassTint.strong.opacity), theme.background, scheme: .light)
 
-        let bare = Self.ratio(theme.textSecondary, on: page, scheme: .light)
-        #expect(bare > 4.4 && bare < 4.5, "the bare-page ratio moved (\(bare)); revisit the known issue")
-        #expect(Self.ratio(theme.textSecondary, on: tinted, scheme: .light) >= 3.8, "the strongest wash costs secondary text too much")
+        #expect(Self.ratio(theme.textSecondary, on: page, scheme: .light) < 4.5, "TextSecondary now meets AA on the page; the glass ink may be redundant")
+        #expect(Self.ratio(theme.textSecondaryOnGlass, on: tinted, scheme: .light) > Self.ratio(theme.textSecondary, on: tinted, scheme: .light))
+    }
+
+    /// The model above composites a flat wash; real glass does more. Dark Liquid Glass lifts its
+    /// ground, which the model cannot see, so these are the card grounds **measured** on the
+    /// rendered §8.3 previews (iPhone 18 Pro, iOS 27, the default amber accent): the darkest
+    /// light-mode and the lightest dark-mode pixel behind secondary text, glass and material, on
+    /// the strongest tile (REVIEW-A finding 1). Re-measure if the tints or the OS move.
+    @Test(arguments: [
+        (ColorScheme.light, 0xEDE3DA), // material, strong tile
+        (.light, 0xF5EDDF),            // glass, strong tile
+        (.dark, 0x3E362D),             // glass, strong tile — the hardest ground measured
+        (.dark, 0x393028),             // material, strong tile
+    ])
+    func theGlassInkMeetsAAOnTheRenderedGrounds(scheme: ColorScheme, hex: Int) {
+        let ground = Self.over(Self.color(hex), Self.color(hex), scheme: scheme)
+        let ratio = Self.ratio(Theme.fallback.textSecondaryOnGlass, on: ground, scheme: scheme)
+        #expect(ratio >= 4.5, "textSecondaryOnGlass on #\(String(hex, radix: 16)), \(scheme): \(ratio)")
+    }
+
+    /// On the day ramp there is no glass, so the two inks are the same ink.
+    @Test func onTheRampTheGlassInkIsTheRampsSecondaryInk() {
+        let ramp = Theme.fallback.onDayRamp
+        #expect(ramp.textSecondaryOnGlass == ramp.textSecondary)
     }
 
     // MARK: WCAG helpers, local as in ReaderContrastTests
+
+    private static func color(_ hex: Int) -> Color {
+        Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
 
     private static func components(_ color: Color, scheme: ColorScheme) -> (r: Double, g: Double, b: Double, a: Double) {
         var environment = EnvironmentValues()

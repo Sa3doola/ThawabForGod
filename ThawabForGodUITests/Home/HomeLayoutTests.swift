@@ -62,6 +62,26 @@ final class HomeLayoutTests: XCTestCase {
         XCTAssertEqual(quran.count, 0, "Recent activity repeats the Quran beside Continue reading")
     }
 
+    // MARK: - Recent activity, read once
+
+    /// A Recent activity card is one button whose label is the kind and the place and whose value
+    /// is the count (REVIEW-A finding 2). Screenshot mode's adhkar activity is 8 of 24.
+    ///
+    /// Only what XCUITest can certify: it lists a combined element's children whether or not
+    /// VoiceOver can reach them, so that half is `RecentActivityVoiceOverTests`, which reads the
+    /// UIAccessibility tree VoiceOver walks.
+    func testRecentActivityCardCarriesTheCountAsItsValue() throws {
+        let app = HomeUITest.launch()
+        let recent = app.homeSection("lastActivity")
+        let adhkar = recent.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Adhkar")).firstMatch
+        XCTAssertTrue(adhkar.waitForExistence(timeout: 10), "Recent activity has no adhkar chip")
+
+        let isolates = CharacterSet(charactersIn: "\u{2066}\u{2067}\u{2068}\u{2069}")
+        let value = (adhkar.value as? String ?? "").unicodeScalars.filter { !isolates.contains($0) }
+        XCTAssertEqual(String(String.UnicodeScalarView(value)), "8 of 24", "the card's value is not the count")
+        XCTAssertFalse(adhkar.label.contains("24"), "the count is in the label as well as the value: \(adhkar.label)")
+    }
+
     // MARK: - Rotation
 
     /// Rotating medium ↔ wide keeps the reader's place and does not restart the countdown.

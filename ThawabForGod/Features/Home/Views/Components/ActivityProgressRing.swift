@@ -8,8 +8,14 @@ import SwiftUI
 /// How far through something a Recent activity is, as a small ring (Addendum A, T18).
 ///
 /// **A `ProgressView` underneath**, drawn by `RingProgressStyle`, so the element keeps the
-/// system's progress semantics; only the drawing is ours. The track is `separator`, the fill
-/// `accent` with round caps, starting at twelve o'clock.
+/// system's progress semantics; only the drawing is ours. The track is the glass card's secondary
+/// ink at `trackOpacity`, the fill `accent` with round caps, starting at twelve o'clock.
+///
+/// **Not `separator` for the track**, which the plan first named: rendered on the dark glass and
+/// material cards it is about 1.05:1 against the card (#2A2724 on roughly the same grey), so the
+/// track vanished and a ring at 3 of 34 read as a stray tick. A quarter of `textSecondaryOnGlass`
+/// shows the whole circle in both appearances and stays well below the accent arc, which is the
+/// part that carries the information (with the count beside it).
 ///
 /// **Clockwise in both reading directions.** A ring is read as a dial, and dials do not mirror —
 /// the compass pins left-to-right for the same reason. The leading-edge rule (§3.3) is for bars,
@@ -31,6 +37,9 @@ struct ActivityProgressRing: View {
     /// The ring at the default text size. Tokens rather than numbers, scaled with the text.
     nonisolated static let baseDiameter: CGFloat = AppSpacing.xl
     nonisolated static let baseLineWidth: CGFloat = AppSpacing.xs
+    /// How much of the secondary ink the empty track is drawn in: enough to see the full circle,
+    /// little enough that the track never competes with the arc.
+    nonisolated static let trackOpacity: Double = 0.25
 
     var body: some View {
         ProgressView(value: Self.fraction(value: value, total: total))
@@ -81,7 +90,7 @@ private struct RingProgressShape: View {
 
         ZStack {
             Circle()
-                .stroke(theme.separator, lineWidth: lineWidth)
+                .stroke(theme.textSecondaryOnGlass.opacity(ActivityProgressRing.trackOpacity), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: fraction)
                 .stroke(theme.accent, style: stroke)
@@ -109,7 +118,7 @@ private struct RingSamples: View {
                 Text(ActivityProgressRing.accessibilityValue(value: value, total: 34, l10n: l10n))
                     .appFont(.footnote, weight: .medium)
                     .monospacedDigit()
-                    .foregroundStyle(theme.textSecondary)
+                    .foregroundStyle(theme.textSecondaryOnGlass)
             }
         }
     }

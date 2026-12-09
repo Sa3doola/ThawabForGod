@@ -118,7 +118,7 @@ struct HomeCard<Content: View>: View {
                     Text(eyebrow)
                         .appFont(.caption, weight: .bold)
                         .textCase(.uppercase)
-                        .foregroundStyle(theme.textSecondary)
+                        .foregroundStyle(secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -129,7 +129,7 @@ struct HomeCard<Content: View>: View {
             if showsChevron {
                 Image(systemName: "chevron.forward")
                     .appFont(.footnote, weight: .semibold)
-                    .foregroundStyle(theme.textSecondary)
+                    .foregroundStyle(secondaryInk)
                     .accessibilityHidden(true)
             }
         }
@@ -144,6 +144,16 @@ struct HomeCard<Content: View>: View {
 }
 
 extension HomeCard {
+    /// The eyebrow's and the chevron's ink: `textSecondaryOnGlass` on a glass surface, where the
+    /// plain token falls under 4.5:1 once the accent is washed in, and `textSecondary` on a solid
+    /// card, so the cards that never asked for glass stay byte-identical (D9).
+    private var secondaryInk: Color {
+        switch surface {
+        case .solid: theme.textSecondary
+        case .glass: theme.textSecondaryOnGlass
+        }
+    }
+
     /// A card's inner padding by Home's width class: 16 on a phone, 24 from medium up.
     ///
     /// Static and free of the generic, so the rule can be tested without building a view. The

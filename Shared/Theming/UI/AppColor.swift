@@ -18,6 +18,7 @@ nonisolated enum AppColor {
     static let surface = Color("Colors/Surface", bundle: .main)
     static let textPrimary = Color("Colors/TextPrimary", bundle: .main)
     static let textSecondary = Color("Colors/TextSecondary", bundle: .main)
+    static let textSecondaryOnGlass = Color("Colors/TextSecondaryOnGlass", bundle: .main)
     static let separator = Color("Colors/Separator", bundle: .main)
     static let success = Color("Colors/Success", bundle: .main)
     static let warning = Color("Colors/Warning", bundle: .main)

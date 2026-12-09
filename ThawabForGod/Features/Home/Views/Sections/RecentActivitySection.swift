@@ -160,9 +160,7 @@ private struct RecentActivityChip: View {
                 .contentShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
         }
         .buttonStyle(.homeCard)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .recentActivityValue(item)
+        .recentActivityAccessibility(item)
     }
 }
 
@@ -184,15 +182,13 @@ private struct RecentActivityRow: View {
 
                 Image(systemName: "chevron.forward")
                     .appFont(.footnote, weight: .semibold)
-                    .foregroundStyle(theme.textSecondary)
+                    .foregroundStyle(theme.textSecondaryOnGlass)
                     .accessibilityHidden(true)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.homeCard)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .recentActivityValue(item)
+        .recentActivityAccessibility(item)
     }
 }
 
@@ -217,9 +213,9 @@ private struct RecentActivityDetails: View {
                 Image(systemName: item.activity.kind.symbol)
                     .appFont(.caption)
             }
-            .foregroundStyle(theme.textSecondary)
+            .foregroundStyle(theme.textSecondaryOnGlass)
 
-            if let place {
+            if let place = RecentActivityAccessibility.place(for: item, l10n: l10n) {
                 Text(place)
                     .appFont(.subheadline, weight: .medium)
                     .foregroundStyle(theme.textPrimary)
@@ -243,6 +239,9 @@ private struct RecentActivityDetails: View {
 
         layout {
             ActivityProgressRing(value: item.activity.progressValue, total: item.activity.progressTotal)
+                // The card's value says it. Left visible, the inner `ProgressView` is merged into
+                // the combined element and its value read a second time after the card's.
+                .accessibilityHidden(true)
 
             if Self.showsCount(item.activity.kind) {
                 Text(ActivityProgressRing.accessibilityValue(
@@ -252,7 +251,7 @@ private struct RecentActivityDetails: View {
                 ))
                 .appFont(.footnote, weight: .medium)
                 .monospacedDigit()
-                .foregroundStyle(theme.textSecondary)
+                .foregroundStyle(theme.textSecondaryOnGlass)
                 // The card's value already says it; the label must not say it again.
                 .accessibilityHidden(true)
             }
@@ -267,6 +266,33 @@ private struct RecentActivityDetails: View {
         case .adhkar, .tasbih: true
         }
     }
+}
+
+// MARK: - VoiceOver
+
+/// What VoiceOver reads for one Recent activity card: **one element**, read once.
+///
+/// The label is the kind and the place line — "Adhkar, Morning and evening" — and the value is the
+/// count, "8 of 24", so the count is said once and after the words it counts (P7). Built here as
+/// strings rather than left to `.combine`, because a combined label is whatever the children
+/// happen to say, and a nested `ProgressView` used to add its own value after the card's.
+enum RecentActivityAccessibility {
+    /// "Adhkar, Morning and evening"; the kind alone when there is no place line.
+    static func label(for item: HomeViewModel.RecentActivityItem, l10n: LocalizationManager) -> String {
+        let kind = l10n.string(item.activity.kind.titleKey)
+        guard let place = place(for: item, l10n: l10n) else { return kind }
+        return l10n.string(.homeActivityAccessibilityLabel, kind, place)
+    }
+
+    /// "8 of 24" in the user's digits, or `nil` where no ring is drawn.
+    static func value(for item: HomeViewModel.RecentActivityItem, l10n: LocalizationManager) -> String? {
+        guard item.activity.fraction != nil else { return nil }
+        return ActivityProgressRing.accessibilityValue(
+            value: item.activity.progressValue,
+            total: item.activity.progressTotal,
+            l10n: l10n
+        )
+    }
 
     /// The one line that says where this got to, or `nil` for a counted kind with no subject —
     /// its count is beside the ring, and a line repeating it would say it twice.
@@ -275,7 +301,7 @@ private struct RecentActivityDetails: View {
     /// numbers go through the digit formatter, and both are resolved now rather than when the
     /// activity was recorded. Joined by `homeActivityPlace` rather than interpolation (P19), so
     /// each language decides how the two halves sit.
-    private var place: String? {
+    static func place(for item: HomeViewModel.RecentActivityItem, l10n: LocalizationManager) -> String? {
         switch item.activity.kind {
         case .quran:
             let verse = "\(l10n.string(.quranVerseLabel)) \(l10n.string(item.activity.progressValue, grouped: false))"
@@ -288,29 +314,27 @@ private struct RecentActivityDetails: View {
 }
 
 private extension View {
-    /// The card's accessibility value: "10 of 34", read after the kind and the subject. Set on the
-    /// combined element so it is said once, whatever its children contribute.
-    @ViewBuilder
-    func recentActivityValue(_ item: HomeViewModel.RecentActivityItem) -> some View {
-        if item.activity.fraction != nil {
-            modifier(RecentActivityValue(item: item))
-        } else {
-            self
-        }
+    /// One element with the button trait, labelled and valued by `RecentActivityAccessibility`.
+    ///
+    /// `.combine`, so the element is the button itself and keeps its action — `.ignore` wrapped
+    /// the button in a second element. The explicit label and value replace whatever the children
+    /// would have said, and the ring and the count are hidden where they are drawn.
+    func recentActivityAccessibility(_ item: HomeViewModel.RecentActivityItem) -> some View {
+        modifier(RecentActivityAccessibilityModifier(item: item))
     }
 }
 
-private struct RecentActivityValue: ViewModifier {
+private struct RecentActivityAccessibilityModifier: ViewModifier {
     let item: HomeViewModel.RecentActivityItem
 
     @Environment(LocalizationManager.self) private var l10n
 
     func body(content: Content) -> some View {
-        content.accessibilityValue(ActivityProgressRing.accessibilityValue(
-            value: item.activity.progressValue,
-            total: item.activity.progressTotal,
-            l10n: l10n
-        ))
+        content
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(RecentActivityAccessibility.label(for: item, l10n: l10n))
+            .accessibilityValue(RecentActivityAccessibility.value(for: item, l10n: l10n) ?? "")
+            .accessibilityAddTraits(.isButton)
     }
 }
 

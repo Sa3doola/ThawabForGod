@@ -189,7 +189,7 @@ private struct AppGlassSamples: View {
                             .foregroundStyle(theme.textPrimary)
                         Text(verbatim: "\(rendering)")
                             .appFont(.footnote)
-                            .foregroundStyle(theme.textSecondary)
+                            .foregroundStyle(theme.textSecondaryOnGlass)
                     }
                     Spacer(minLength: 0)
                 }

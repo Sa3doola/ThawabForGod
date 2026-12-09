@@ -94,9 +94,10 @@ nonisolated enum AppRadius {
 /// and the ceiling is about 0.11. So `strong` is 0.10 and the steps below it keep the plan's
 /// spacing. Raise one and that test is the thing that says whether you may.
 ///
-/// `textSecondary` is the one rule no step can meet: in light mode it is 4.48:1 on the bare page,
-/// before any wash, and about 3.9:1 under `strong`. Only the token can fix that, so the test
-/// records it as a known issue rather than letting a tint value pretend to.
+/// `textSecondary` cannot meet AA on any step — in light mode it is 4.48:1 on the bare page,
+/// before any wash, and about 3.9:1 under `strong` — so secondary text on a glass surface uses
+/// `Theme.textSecondaryOnGlass`, which the same test holds at 4.5:1 or better under `strong` —
+/// modelled, and on the grounds measured from the rendered glass and material previews.
 ///
 /// Only `appGlass` reads `opacity`. A view that wants a tinted surface asks for a step.
 nonisolated enum AppGlassTint: CaseIterable, Sendable {

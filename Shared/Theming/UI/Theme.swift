@@ -13,6 +13,19 @@ nonisolated struct Theme: Equatable, Sendable {
     var surface: Color
     var textPrimary: Color
     var textSecondary: Color
+    /// Secondary ink for anything drawn on a glass-capable surface (`appGlass`, or a
+    /// `HomeCardSurface.glass` card): the eyebrow, the kind line, the count, the chevron.
+    ///
+    /// **Darker than `textSecondary` in light mode (#655D55), lighter in dark (#B0A8A0)**, because
+    /// those surfaces are translucent and washed with the accent. `TextSecondary` is 4.48:1 on the
+    /// bare light page and under 4:1 on a tinted tile; and in dark mode Liquid Glass *lifts* its
+    /// ground (to about #3E362D on the strongest tile, measured on iOS 27), where the dark
+    /// `TextSecondary` falls to 3.8:1. This ink is at least 5:1 on every ground measured and
+    /// modelled (`AppGlassTests`). It is used on every rendering of those surfaces, the solid
+    /// fallback included: what a view is drawn on is decided below it, and a stronger secondary
+    /// ink on an opaque card is only more legible. `textSecondary` is unchanged everywhere else,
+    /// so the rest of the app keeps the ink it was designed in.
+    var textSecondaryOnGlass: Color
     var separator: Color
     var success: Color
     var warning: Color
@@ -31,6 +44,7 @@ nonisolated struct Theme: Equatable, Sendable {
         self.surface = AppColor.surface
         self.textPrimary = AppColor.textPrimary
         self.textSecondary = AppColor.textSecondary
+        self.textSecondaryOnGlass = AppColor.textSecondaryOnGlass
         self.separator = AppColor.separator
         self.success = AppColor.success
         self.warning = AppColor.warning
@@ -60,6 +74,7 @@ nonisolated struct Theme: Equatable, Sendable {
         palette.primary = DayRamp.Ink.primary.color
         palette.textPrimary = DayRamp.Ink.primary.color
         palette.textSecondary = DayRamp.Ink.primary.color.opacity(DayRamp.Ink.secondaryOpacity)
+        palette.textSecondaryOnGlass = palette.textSecondary
         palette.separator = DayRamp.Ink.primary.color.opacity(DayRamp.Ink.railOpacity)
         // The warm cream the lattice and the rail are drawn in, so the one accented thing on the
         // ramp belongs to the ramp rather than to whichever of the four accents is selected.

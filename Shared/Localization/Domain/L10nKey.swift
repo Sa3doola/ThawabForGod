@@ -151,6 +151,9 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
     case activityProgress = "activity_progress"
     case homeReadingPlace = "home_reading_place"
     case homeActivityPlace = "home_activity_place"
+    /// A Recent activity card as VoiceOver reads it — "Adhkar, Morning and evening": the kind,
+    /// then the place line. The count is the element's value, not part of this.
+    case homeActivityAccessibilityLabel = "home_activity_accessibility_label"
     case homeLocationFallback = "home_location_fallback"
     case nextPrayerTomorrowEyebrow = "next_prayer_tomorrow_eyebrow"
 

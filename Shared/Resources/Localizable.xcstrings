@@ -3655,6 +3655,24 @@
         }
       }
     },
+    "home_activity_accessibility_label" : {
+      "comment" : "VoiceOver label of a Recent activity card on Home: the activity's kind, then where it got to. e.g. 'Adhkar, Morning and evening'. The count is read separately as the value.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⁦%1$@⁩، ⁦%2$@⁩"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
     "home_activity_place": {
       "extractionState": "manual",
       "localizations": {
