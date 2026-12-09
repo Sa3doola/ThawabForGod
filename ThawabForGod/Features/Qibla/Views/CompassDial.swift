@@ -9,7 +9,9 @@ import SwiftUI
 ///
 /// Both rotations come from the same pair of angles, which is what keeps them honest — the
 /// dial is turned by `-deviceHeading` so its north marker sits over true north, and the needle
-/// by `needleRotation`, which is the bearing measured in the same turned frame.
+/// by `needleRotation`, which is the bearing measured in the same turned frame. Both are drawn
+/// from the view model's unwrapped copies (`dialAngle`, `needleAngle`), so crossing north is a
+/// step of a degree or two rather than an animated full turn.
 ///
 /// **Arriving is a moment, and the instrument marks it three ways.** A ring closes around the
 /// dial, the needle takes the fixed `success` colour, and the phone gives one bump. Three
@@ -18,29 +20,33 @@ import SwiftUI
 /// them that works for somebody who is not looking at the screen — which, on this screen, is
 /// most of the point. The state itself is `QiblaViewModel.isAlignedWithQibla`, with the
 /// hysteresis that keeps all three from chattering.
+///
+/// **This body reads nothing that changes with the heading.** The compass gets a sample ten to
+/// sixty times a second, and Observation re-runs exactly the bodies that read what changed. So
+/// the angles are read by the two small views that draw them — `CompassDialRotation` and
+/// `CompassNeedle` — and this one reads only the bearing and the alignment, which change when
+/// the position does or the hand crosses a threshold. The dial's face, seventy-two ticks and a
+/// letter, takes no input at all and is never rebuilt by a turn.
 struct CompassDial: View {
     let viewModel: QiblaViewModel
 
     @Environment(LocalizationManager.self) private var l10n
-    @Environment(\.theme) private var theme
 
     private let diameter: CGFloat = 260
 
     var body: some View {
         ZStack {
-            dial
+            CompassDialRotation(viewModel: viewModel) {
+                CompassDialFace(diameter: diameter)
+            }
             QiblaAlignmentRing(isAligned: viewModel.isAlignedWithQibla)
-            QiblaNeedle()
-                .fill(viewModel.isAlignedWithQibla ? theme.success : theme.accent)
-                .frame(width: 34, height: diameter * 0.78)
-                .rotationEffect(.degrees(viewModel.needleRotation))
+            CompassNeedle(viewModel: viewModel, length: diameter * 0.78)
         }
         .frame(width: diameter, height: diameter)
         // A compass is geometry, not text: mirroring it for Arabic would put north on the
         // wrong side of the dial and point the needle away from the Kaaba. The labels around
         // it still mirror — this pins the instrument alone.
         .environment(\.layoutDirection, .leftToRight)
-        .animation(.easeOut(duration: 0.2), value: viewModel.needleRotation)
         // Slower than the needle, and separate from it: the needle is tracking a hand, while
         // this is a state changing, and giving both the same curve would make the ring look
         // like part of the tracking rather than an answer to it.
@@ -69,8 +75,47 @@ struct CompassDial: View {
         guard viewModel.isAlignedWithQibla else { return bearing }
         return l10n.string(.qiblaAlignedValue, bearing)
     }
+}
 
-    private var dial: some View {
+/// Turns the dial with the device. The only view that reads `dialAngle`, so a heading sample
+/// re-runs this body — a rotation and an animation — and not the face inside it, which arrives
+/// already built from the parent and has no input that changed.
+private struct CompassDialRotation<Face: View>: View {
+    let viewModel: QiblaViewModel
+    @ViewBuilder let face: Face
+
+    var body: some View {
+        face
+            .rotationEffect(.degrees(viewModel.dialAngle))
+            .animation(.easeOut(duration: 0.2), value: viewModel.dialAngle)
+    }
+}
+
+/// The arrow that stays on the Kaaba. Reads its angle and the alignment tint and nothing else.
+private struct CompassNeedle: View {
+    let viewModel: QiblaViewModel
+    let length: CGFloat
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        QiblaNeedle()
+            .fill(viewModel.isAlignedWithQibla ? theme.success : theme.accent)
+            .frame(width: 34, height: length)
+            .rotationEffect(.degrees(viewModel.needleAngle))
+            .animation(.easeOut(duration: 0.2), value: viewModel.needleAngle)
+    }
+}
+
+/// The dial's face — its disc, its seventy-two ticks and its north letter — drawn pointing
+/// north and turned by whoever holds it. No model input, so no heading ever rebuilds it.
+private struct CompassDialFace: View {
+    let diameter: CGFloat
+
+    @Environment(LocalizationManager.self) private var l10n
+    @Environment(\.theme) private var theme
+
+    var body: some View {
         ZStack {
             Circle()
                 .fill(theme.surface)
@@ -92,7 +137,6 @@ struct CompassDial: View {
                 .foregroundStyle(theme.textSecondary)
                 .offset(y: -(diameter / 2) + 30)
         }
-        .rotationEffect(.degrees(-viewModel.deviceHeading))
     }
 }
 

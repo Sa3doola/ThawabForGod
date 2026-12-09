@@ -284,7 +284,7 @@ final class AdhkarViewModel {
 
     /// Reports how far through the open chapter the reader is, for Home's chip.
     ///
-    /// Debounced by the recorder, which is why it can be called from every tap: a hundred-count
+    /// Throttled by the recorder, which is why it can be called from every tap: a hundred-count
     /// dhikr must not be a hundred saves of a number only the last value of matters.
     private func recordActivity() {
         guard let category, totalCount > 0 else { return }
@@ -294,7 +294,7 @@ final class AdhkarViewModel {
         )
     }
 
-    /// Writes anything the debounce is still holding. Driven from the reading screen's
+    /// Writes anything the recorder is still holding. Driven from the reading screen's
     /// `onDisappear` — leaving straight after the last tap is exactly when the delay would
     /// otherwise lose it.
     func flushActivity() async {

@@ -56,9 +56,24 @@ final class QiblaViewModel {
     ///
     /// Its own stored property, apart from `info` and from `isHeadingReliable`, for the reason
     /// `HomeViewModel.countdown` is: Observation tracks reads per property, so a value that
-    /// changes many times a second only invalidates the views that actually read it — the dial
-    /// and the needle — and leaves the readout alone.
+    /// changes many times a second only invalidates the views that actually read it and leaves
+    /// the readout alone. The drawing itself reads `needleAngle` and `dialAngle`, below.
     private(set) var deviceHeading: Double = 0
+
+    /// The angle the needle is *drawn* at: `needleRotation`, unwrapped so it never jumps a full
+    /// turn.
+    ///
+    /// `rotationEffect` interpolates the number it is given, not the direction it means, so a
+    /// needle going from 359° to 1° — two degrees clockwise — animates 358° anticlockwise. And
+    /// the place it crosses that seam is straight ahead, which is exactly where a phone held at the
+    /// Kaaba sits: the needle would spin a full turn every time the hand trembled across north. So
+    /// the drawing gets a continuous angle that moves by the *shortest* signed step from where it
+    /// was, while `needleRotation`, folded into `0..<360`, stays what every decision reads.
+    private(set) var needleAngle: Double = 0
+
+    /// The angle the dial is drawn at: `-deviceHeading`, unwrapped for the same reason as
+    /// `needleAngle` — a device turning through north would otherwise spin the dial a full turn.
+    private(set) var dialAngle: Double = 0
 
     /// Whether the last reading was accurate enough to trust. Separate from `deviceHeading`
     /// because it changes almost never, and `status` reads it.
@@ -102,6 +117,8 @@ final class QiblaViewModel {
         if let coordinates {
             self.info = getQiblaInfo.qiblaInfo(for: coordinates)
         }
+
+        updateDisplayAngles()
     }
 
     // MARK: Derived
@@ -138,6 +155,23 @@ final class QiblaViewModel {
     static func normalized(_ degrees: Double) -> Double {
         let remainder = degrees.truncatingRemainder(dividingBy: 360)
         return remainder < 0 ? remainder + 360 : remainder
+    }
+
+    /// Where a drawn angle at `previous` should go to show `target`: the shortest way round,
+    /// so the step is always within `-180...180` however far `previous` has wandered from
+    /// `0..<360` over a session of turning on the spot.
+    static func unwrapped(_ target: Double, from previous: Double) -> Double {
+        var step = normalized(target - previous)
+        if step > 180 { step -= 360 }
+        return previous + step
+    }
+
+    /// Moves both drawn angles to the latest reading. Only the drawing reads these, so they are
+    /// written on every sample with no guard — a sample that changes nothing is rare, and the
+    /// views reading them are exactly the ones that have to redraw anyway.
+    private func updateDisplayAngles() {
+        needleAngle = Self.unwrapped(needleRotation, from: needleAngle)
+        dialAngle = Self.unwrapped(-deviceHeading, from: dialAngle)
     }
 
     // MARK: Alignment
@@ -234,6 +268,7 @@ final class QiblaViewModel {
     /// a live stream — the same reason `HomeViewModel.tick()` is reachable.
     func apply(_ heading: DeviceHeading) {
         deviceHeading = heading.trueHeading
+        updateDisplayAngles()
 
         // Guarded because Observation invalidates on every write, equal or not: assigning the
         // same `true` fifty times a second would drag the whole readout into the needle's
@@ -247,6 +282,7 @@ final class QiblaViewModel {
 
     private func apply(_ coordinates: Coordinates) {
         info = getQiblaInfo.qiblaInfo(for: coordinates)
+        updateDisplayAngles()
 
         // A new position moves the bearing under a needle that has not turned, so the answer to
         // "am I facing it?" can change without a single new heading arriving — typing a set of
