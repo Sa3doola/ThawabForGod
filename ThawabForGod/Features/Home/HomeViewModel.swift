@@ -328,31 +328,50 @@ final class HomeViewModel {
     /// Structured on purpose: driven from the view's `.task`, SwiftUI cancels it when the
     /// screen goes away, which ends the stream below. There is no stored `Task` to own, no
     /// `[weak self]` dance, and no timer left running behind a screen nobody is looking at.
+    ///
+    /// **The heartbeat starts at once, beside everything else rather than after it.** The `.task`
+    /// restarts on every reappearance — a pop back from Today or the Qibla, a tab switch, every
+    /// sidebar switch on the Mac — and a live fix takes from half a second to ten. With the beat
+    /// queued behind the fix, the countdown stood still for that long on every return to Home.
+    /// Each `async let` is awaited below, so all of it is still structured: cancelling the
+    /// screen's task cancels every child, and `start()` returns only once they have all ended.
     func start() async {
         refresh()
 
+        async let heartbeat: Void = beat()
+
         // One donation per appearance, which is what the "opened a few times" tip rule counts.
-        // Before the loop, so a screen that is dismissed immediately still records the visit.
-        await tips.homeOpened()
+        // Started with the screen rather than after anything, so a screen that is dismissed
+        // immediately still records the visit.
+        async let visit: Void = tips.homeOpened()
 
         // After the first refresh, not before: the screen has something to show — the seeded
         // point, or Makkah — while this is in flight, rather than sitting on `.loading` for a
-        // fix that might never come.
-        await resolveLiveLocation()
+        // fix that might never come. The name follows the fix inside the same child, so it names
+        // where the reader is rather than where they were seeded.
+        async let place: Void = resolvePlace()
 
-        // Beside the heartbeat rather than before it. Reverse geocoding waits on a server, and a
-        // slow answer — or one that never comes — must not be able to hold up a countdown. The
-        // `async let` is awaited below so the child is still structured: cancelling the screen's
-        // task cancels this too.
-        async let name: Void = resolvePlaceName()
         async let activities: Void = loadQuranAndActivities()
 
+        await heartbeat
+        await visit
+        await place
+        await activities
+    }
+
+    /// Ticks once a second until the screen's task is cancelled, which ends the stream.
+    private func beat() async {
         for await _ in clock.ticks(every: .seconds(1)) {
             tick()
         }
+    }
 
-        await name
-        await activities
+    /// The live fix, then the name for wherever it left the screen. Reverse geocoding waits on a
+    /// server, and running it here — beside the heartbeat, never in front of it — is what lets a
+    /// slow answer, or one that never comes, leave the countdown alone.
+    private func resolvePlace() async {
+        await resolveLiveLocation()
+        await resolvePlaceName()
     }
 
     /// Re-reads the arrangement, for when the customization screen has just been dismissed.
@@ -383,6 +402,13 @@ final class HomeViewModel {
         // Asked again after the await: a city picked while the fix was in flight wins, and the
         // fix — which the reader has just said they do not want — is dropped.
         if adoptManualPick() { return }
+
+        // A fix is only as good as the kilometre it was asked for, so one that lands a few
+        // hundred metres from the point already on screen is the same place read twice, not a
+        // move. Treating it as one recomputed the whole day for times that shift by a second or
+        // two, and cleared the name over it. A manual pick is exact on purpose — it is a choice,
+        // not a reading — which is why the tolerance is applied here and not in `move(to:)`.
+        guard !live.isSamePlace(as: coordinates) else { return }
 
         move(to: live)
     }
@@ -438,7 +464,7 @@ final class HomeViewModel {
 
         // The place can have moved while the geocoder was out, and a late name for the old point
         // must not land on the new one.
-        guard coordinates == point, prayerLocation() == choice else { return }
+        guard coordinates.isSamePlace(as: point), prayerLocation() == choice else { return }
 
         placeName = name
         placeNameSource = name == nil ? nil : .geocoded(point)
@@ -456,7 +482,12 @@ final class HomeViewModel {
             return true
         }
 
-        if placeNameSource == .geocoded(coordinates) { return true }
+        // The same tolerance a live fix is held to: a name geocoded for a point within it still
+        // names the place on screen, and clearing it there flashed "Current location" over a
+        // card whose times had not moved.
+        if case .geocoded(let named) = placeNameSource, named.isSamePlace(as: coordinates) {
+            return true
+        }
 
         placeName = nil
         placeNameSource = nil

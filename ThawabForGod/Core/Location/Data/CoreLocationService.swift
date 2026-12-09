@@ -35,14 +35,17 @@ final class CoreLocationService: NSObject, LocationService {
     @ObservationIgnored private let settingsStore: any SettingsStore
 
     @ObservationIgnored private var authorizationRequest: CheckedContinuation<LocationAuthorization, Never>?
-    @ObservationIgnored private var coordinatesRequest: CheckedContinuation<Coordinates, Error>?
+    /// One reading at a time, shared by every caller and reused for a few minutes — see
+    /// `SingleFlightLocationRequest` for why each of those matters.
+    @ObservationIgnored private let coordinatesRequest: SingleFlightLocationRequest
 
     private(set) var authorization: LocationAuthorization
 
-    init(settingsStore: any SettingsStore) {
+    init(settingsStore: any SettingsStore, clock: any ClockService = SystemClockService()) {
         let manager = CLLocationManager()
         self.manager = manager
         self.settingsStore = settingsStore
+        self.coordinatesRequest = SingleFlightLocationRequest(clock: clock)
         self.authorization = LocationAuthorization(manager.authorizationStatus)
         super.init()
         manager.delegate = self
@@ -83,10 +86,7 @@ final class CoreLocationService: NSObject, LocationService {
             throw LocationError.notAuthorized
         }
 
-        resumeCoordinatesRequest(with: .failure(LocationError.unavailable("superseded by a newer request")))
-
-        return try await withCheckedThrowingContinuation { continuation in
-            coordinatesRequest = continuation
+        return try await coordinatesRequest.coordinates {
             manager.requestLocation()
         }
     }
@@ -100,16 +100,15 @@ final class CoreLocationService: NSObject, LocationService {
     }
 
     private func resumeCoordinatesRequest(with result: Result<Coordinates, Error>) {
-        // Recorded whether or not anybody is still waiting for it. A request superseded by a
-        // newer one still produced a real reading, and the cache is about where the device is
-        // rather than about who asked.
+        // Recorded whether or not anybody is still waiting for it. A reading whose every caller
+        // has since gone away still produced a real position, and the cache is about where the
+        // device is rather than about who asked. A fix reused inside the freshness window is not
+        // a new reading, so it never reaches here and is not written twice.
         if case .success(let coordinates) = result {
             settingsStore.recordLastKnown(coordinates)
         }
 
-        guard let request = coordinatesRequest else { return }
-        coordinatesRequest = nil
-        request.resume(with: result)
+        coordinatesRequest.finish(with: result)
     }
 }
 

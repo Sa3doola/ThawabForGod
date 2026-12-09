@@ -593,6 +593,139 @@ struct HomeViewModelTests {
         #expect(clock.isTicking == false)
     }
 
+    /// The countdown runs from the moment the screen appears, not from the moment a fix arrives.
+    /// `.task` restarts on every return to Home, and a fix takes up to ten seconds: with the beat
+    /// queued behind it, the countdown stood still for that long every time. Before the heartbeat
+    /// was started beside the location work instead of after it, this test hung.
+    @Test(.timeLimit(.minutes(1)))
+    func aFixThatNeverArrivesDoesNotHoldUpTheCountdown() async {
+        let location = PendingLocationService()
+        let clock = TestClock(PrayerTimeFixtures.instant(today, hour: 15))
+        let viewModel = HomeViewModel(
+            useCase: GetPrayerScheduleUseCase(
+                repository: StubPrayerTimeRepository(schedules: [
+                    today: PrayerTimeFixtures.schedule(on: today),
+                    tomorrow: PrayerTimeFixtures.schedule(on: tomorrow),
+                ]),
+                calendar: PrayerTimeFixtures.calendar
+            ),
+            getLayout: HomeLayoutFixtures.getLayout(),
+            coordinates: .makkah,
+            locationService: location,
+            hijriDates: StubHijriDateService(),
+            calculation: CalculationSettings(config: .default, settingsStore: InMemorySettingsStore()),
+            tips: SpyHomeTipReporter(),
+            clock: clock,
+            calendar: PrayerTimeFixtures.calendar
+        )
+
+        let task = Task { await viewModel.start() }
+        while !clock.isTicking || location.askCount == 0 {
+            await Task.yield()
+        }
+
+        clock.tick(after: 60)
+        while viewModel.countdown != 29 * 60 {
+            await Task.yield()
+        }
+
+        clock.tick(after: 60)
+        while viewModel.countdown != 28 * 60 {
+            await Task.yield()
+        }
+
+        // Still waiting on the fix, and the card has been counting down the whole time.
+        #expect(location.askCount == 1)
+
+        // Cancelling the screen ends the wait for the fix as well as the beat: `start()` returns.
+        task.cancel()
+        await task.value
+    }
+
+    // MARK: Moving, and not moving
+
+    /// A Home whose live fix the test sets, over a repository that records what it was asked.
+    private func liveHome(
+        location: MockLocationService,
+        places: StubPlaceNameResolver
+    ) -> (HomeViewModel, RecordingPrayerTimeRepository) {
+        let repository = RecordingPrayerTimeRepository(schedules: [
+            today: PrayerTimeFixtures.schedule(on: today),
+            tomorrow: PrayerTimeFixtures.schedule(on: tomorrow),
+        ])
+        let viewModel = HomeViewModel(
+            useCase: GetPrayerScheduleUseCase(repository: repository, calendar: PrayerTimeFixtures.calendar),
+            getLayout: HomeLayoutFixtures.getLayout(),
+            coordinates: .makkah,
+            locationService: location,
+            placeNames: places,
+            reachability: StubReachability(isOnline: true),
+            hijriDates: StubHijriDateService(),
+            calculation: CalculationSettings(config: .default, settingsStore: InMemorySettingsStore()),
+            tips: SpyHomeTipReporter(),
+            clock: TestClock(PrayerTimeFixtures.instant(today, hour: 13)),
+            calendar: PrayerTimeFixtures.calendar
+        )
+        return (viewModel, repository)
+    }
+
+    /// One appearance of Home: started, run until it has asked for its `asks`th fix, then left.
+    /// Leaving waits for every child, so the fix, the move and the name are all settled after it.
+    private func appear(_ viewModel: HomeViewModel, until location: MockLocationService, asks: Int) async {
+        let task = Task { await viewModel.start() }
+        while location.coordinatesRequestCount < asks {
+            await Task.yield()
+        }
+        task.cancel()
+        await task.value
+    }
+
+    /// A fix a few hundred metres from the point on screen is the same place read twice at the
+    /// kilometre the app asks for: nothing is recomputed, and the name over the card is kept
+    /// rather than cleared and asked for again — the card used to flash "Current location".
+    @Test(.timeLimit(.minutes(1)))
+    func aFixInsideTheToleranceIsNotAMove() async {
+        let location = MockLocationService(authorization: .authorized, coordinatesResult: .success(.makkah))
+        let places = StubPlaceNameResolver(name: "Makkah")
+        let (viewModel, repository) = liveHome(location: location, places: places)
+
+        await appear(viewModel, until: location, asks: 1)
+        #expect(viewModel.placeName == "Makkah")
+        #expect(places.askCount == 1)
+
+        // About 330 metres north: well inside the kilometre.
+        location.coordinatesResult = .success(
+            Coordinates(latitude: Coordinates.makkah.latitude + 0.003, longitude: Coordinates.makkah.longitude)
+        )
+        await appear(viewModel, until: location, asks: 2)
+
+        #expect(viewModel.coordinates == .makkah)
+        #expect(repository.requestedCoordinates.allSatisfy { $0 == .makkah })
+        #expect(viewModel.placeName == "Makkah")
+        #expect(places.askCount == 1)
+    }
+
+    /// The other side of the tolerance: a fix five kilometres away is a move, the day is computed
+    /// for it, and the name is asked for again.
+    @Test(.timeLimit(.minutes(1)))
+    func aFixBeyondTheToleranceMovesTheScreen() async {
+        let location = MockLocationService(authorization: .authorized, coordinatesResult: .success(.makkah))
+        let places = StubPlaceNameResolver(name: "Makkah")
+        let (viewModel, repository) = liveHome(location: location, places: places)
+
+        await appear(viewModel, until: location, asks: 1)
+        #expect(places.askCount == 1)
+
+        let moved = Coordinates(latitude: Coordinates.makkah.latitude + 0.045, longitude: Coordinates.makkah.longitude)
+        location.coordinatesResult = .success(moved)
+        await appear(viewModel, until: location, asks: 2)
+
+        #expect(viewModel.coordinates == moved)
+        #expect(repository.requestedCoordinates.last == moved)
+        #expect(places.askCount == 2)
+        #expect(viewModel.placeName == "Makkah")
+    }
+
     // MARK: Midnight
 
     /// The case a decrementing countdown cannot see. Between Isha and Fajr the countdown is
@@ -719,8 +852,8 @@ struct HomeViewModelTests {
             reachability: StubReachability(isOnline: false)
         )
 
-        // The heartbeat starts *after* the name would have been resolved, so waiting for it is
-        // how this test knows the resolver has been passed by rather than merely not reached yet.
+        // `start()` returns only once every child has, the name's included, so awaiting it is how
+        // this test knows the resolver has been passed by rather than merely not reached yet.
         let task = Task { await viewModel.start() }
         while !clock.isTicking {
             await Task.yield()

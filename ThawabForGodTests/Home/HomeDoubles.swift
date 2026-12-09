@@ -52,6 +52,28 @@ final class StubReachability: NetworkReachability {
     }
 }
 
+/// A location service that is authorized but whose fix never arrives — CoreLocation taking its
+/// full ten seconds, or longer. Asking suspends until the asking task is cancelled, which is the
+/// one way out a real request also has.
+///
+/// Main-actor, like `MockLocationService`, because `LocationService` is: nothing here is touched
+/// from any other isolation domain.
+@MainActor
+final class PendingLocationService: LocationService {
+    let authorization: LocationAuthorization = .authorized
+    private(set) var askCount = 0
+
+    func requestWhenInUseAuthorization() async -> LocationAuthorization { authorization }
+
+    func currentCoordinates() async throws -> Coordinates {
+        askCount += 1
+        // Long enough that no test could be waiting for it to run out; it ends by being
+        // cancelled, and throws when it is.
+        try await Task.sleep(for: .seconds(3_600))
+        throw LocationError.unavailable("no fix")
+    }
+}
+
 /// A layout use case over an empty store, which reads as `HomeLayout.default`.
 ///
 /// Most of Home's tests are about prayer times and have no opinion about the arrangement — this
