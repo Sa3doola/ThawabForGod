@@ -346,6 +346,214 @@ struct HadithViewModelTests {
         #expect(viewModel.bookmarks.isEmpty)
         #expect(viewModel.lastRead == nil)
     }
+
+    // MARK: The deck, from the store alone
+
+    private static let now = Date(timeIntervalSince1970: 1_750_000_000)
+
+    private func scheduled(_ hadith: Hadith, dueIn days: Double) -> HadithMemorization {
+        HadithMemorization(hadith, state: .new(on: Self.now.addingTimeInterval(days * 86_400)))
+    }
+
+    /// The collections screen shows a number and the reading screen tests a row against a set;
+    /// neither needs a word of the narrations, so loading them reads nothing from the corpus.
+    @Test func loadingTheDeckReadsNoNarrations() async {
+        let first = Hadith.stub(number: 1)
+        let second = Hadith.stub(collectionID: "muslim", number: 8)
+        let corpus = StubHadithRepository(hadiths: .success([first, second]))
+        let viewModel = makeViewModel(
+            repository: corpus,
+            memorization: StubHadithMemorizationRepository(
+                deck: [scheduled(first, dueIn: -1), scheduled(second, dueIn: 3)]
+            )
+        )
+
+        await viewModel.loadProgress()
+
+        #expect(corpus.requests.isEmpty)
+        #expect(viewModel.memorizingIDs == [first.id, second.id])
+        #expect(viewModel.isMemorizing(first))
+        #expect(viewModel.hasDeck)
+        #expect(viewModel.deckCount == 2)
+        #expect(viewModel.dueCount == 1)
+    }
+
+    @Test func anEmptyDeckHasNoCounts() async {
+        let viewModel = makeViewModel()
+
+        await viewModel.loadProgress()
+
+        #expect(viewModel.memorizingIDs.isEmpty)
+        #expect(!viewModel.hasDeck)
+        #expect(viewModel.deckCount == 0)
+        #expect(viewModel.dueCount == 0)
+    }
+
+    /// Toggling refreshes the counts the same way, again without the corpus.
+    @Test func togglingTheDeckReadsNoNarrations() async {
+        let hadith = Hadith.stub()
+        let corpus = StubHadithRepository(hadiths: .success([hadith]))
+        let viewModel = makeViewModel(repository: corpus)
+
+        await viewModel.toggleMemorizing(hadith)
+
+        #expect(corpus.requests.isEmpty)
+        #expect(viewModel.isMemorizing(hadith))
+        #expect(viewModel.deckCount == 1)
+        #expect(viewModel.dueCount == 1)
+
+        await viewModel.toggleMemorizing(hadith)
+
+        #expect(!viewModel.isMemorizing(hadith))
+        #expect(!viewModel.hasDeck)
+        #expect(viewModel.dueCount == 0)
+    }
+
+    /// **A reload that finds what is already showing writes nothing.** The reading screen asks
+    /// `bookmarkedIDs` and `memorizingIDs` once per card, so an unconditional reassignment redrew
+    /// every card of the kitab for a reload that changed nothing.
+    @Test func aReloadThatFindsNothingNewWritesNothing() async {
+        let hadith = Hadith.stub()
+        let viewModel = makeViewModel(
+            repository: StubHadithRepository(hadiths: .success([hadith])),
+            progress: StubHadithProgressRepository(
+                bookmarks: [HadithBookmark(hadith)],
+                lastRead: HadithReadingPosition(
+                    book: BookReference(collection: "bukhari", number: 1),
+                    updatedAt: Self.now
+                )
+            ),
+            memorization: StubHadithMemorizationRepository(deck: [scheduled(hadith, dueIn: 0)])
+        )
+        await viewModel.loadProgress()
+
+        let probe = ObservationProbe(viewModel) {
+            _ = $0.bookmarks; _ = $0.bookmarkedIDs; _ = $0.lastRead; _ = $0.memorizingIDs
+            _ = $0.hasDeck; _ = $0.deckCount; _ = $0.dueCount
+        }
+        await viewModel.loadProgress()
+
+        #expect(!probe.fired)
+    }
+
+    /// The other half of the same rule: what did change is still written.
+    @Test func aReloadThatFindsSomethingNewWritesIt() async {
+        let hadith = Hadith.stub()
+        let store = StubHadithProgressRepository()
+        let viewModel = makeViewModel(
+            repository: StubHadithRepository(hadiths: .success([hadith])),
+            progress: store
+        )
+        await viewModel.loadProgress()
+
+        let probe = ObservationProbe(viewModel) { _ = $0.lastRead }
+        let book = BookReference(collection: "muslim", number: 3)
+        viewModel.recordLastRead(book)
+        await viewModel.loadProgress()
+
+        #expect(probe.fired)
+        #expect(viewModel.lastRead?.book == book)
+    }
+
+    // MARK: Returning to a list
+
+    /// The root's `.task` re-runs on every pop back to it. Collections already in hand are the
+    /// answer — no second read, and no spinner in front of the reader's scroll position.
+    @Test func collectionsAlreadyLoadedAreNotReloaded() async {
+        let repository = StubHadithRepository()
+        let viewModel = makeViewModel(repository: repository)
+        await viewModel.loadCollections()
+
+        let probe = ObservationProbe(viewModel) { _ = $0.collections }
+        await viewModel.loadCollections()
+
+        #expect(repository.requests == [.collections])
+        #expect(!probe.fired)
+    }
+
+    @Test func collectionsThatFailedAreTriedAgain() async {
+        let repository = StubHadithRepository(collections: .failure(HadithStubError()))
+        let viewModel = makeViewModel(repository: repository)
+
+        await viewModel.loadCollections()
+        await viewModel.loadCollections()
+
+        #expect(repository.requests == [.collections, .collections])
+    }
+
+    /// Coming back from a kitab to the divisions it was opened from keeps them.
+    @Test func divisionsOfTheSameCollectionAreNotReloaded() async {
+        let repository = StubHadithRepository()
+        let viewModel = makeViewModel(repository: repository)
+        await viewModel.loadBooks(in: "bukhari")
+
+        let probe = ObservationProbe(viewModel) { _ = $0.books }
+        await viewModel.loadBooks(in: "bukhari")
+
+        #expect(repository.requests == [.books("bukhari")])
+        #expect(!probe.fired)
+    }
+
+    /// Opening another collection replaces them — the single slot is why the key matters.
+    @Test func divisionsOfAnotherCollectionAreLoaded() async {
+        let repository = StubHadithRepository()
+        let viewModel = makeViewModel(repository: repository)
+
+        await viewModel.loadBooks(in: "bukhari")
+        await viewModel.loadBooks(in: "muslim")
+
+        #expect(repository.requests == [.books("bukhari"), .books("muslim")])
+    }
+
+    @Test func divisionsThatFailedAreTriedAgain() async {
+        let repository = StubHadithRepository(books: .failure(HadithStubError()))
+        let viewModel = makeViewModel(repository: repository)
+
+        await viewModel.loadBooks(in: "bukhari")
+        await viewModel.loadBooks(in: "bukhari")
+
+        #expect(repository.requests == [.books("bukhari"), .books("bukhari")])
+    }
+}
+
+/// A search result's excerpt, cut without counting the whole narration.
+@MainActor
+struct HadithExcerptTests {
+
+    /// The excerpt as it was when it began with `text.count > length` — the reference the
+    /// index-comparing version is held to.
+    private static func reference(_ text: String, length: Int) -> String {
+        guard text.count > length else { return text }
+
+        let cut = text.prefix(length)
+        let end = cut.lastIndex(of: " ") ?? cut.endIndex
+        return cut[..<end] + "…"
+    }
+
+    /// Fully vowelled, so most characters are a letter and one or two combining marks — the case
+    /// where counting graphemes and counting scalars part company, and so the one most likely to
+    /// expose an off-by-one at the boundary.
+    private static let vowelled = "حَدَّثَنَا الْحُمَيْدِيُّ عَبْدُ اللَّهِ بْنُ الزُّبَيْرِ قَالَ "
+
+    @Test(arguments: [0, 1, 5, 219, 220, 221, 222, 300, 1_000, 14_000])
+    func theExcerptIsUnchanged(characters: Int) {
+        let words = String(String(repeating: Self.vowelled, count: 400).prefix(characters))
+        let unbroken = String(repeating: "بِ", count: characters)
+        let latin = String(String(repeating: "lorem ipsum ", count: 1_200).prefix(characters))
+
+        for text in [words, unbroken, latin] {
+            for length in [HadithSearchResultRow.excerptLength, 1, 10] {
+                #expect(
+                    HadithSearchResultRow.excerpt(of: text, length: length)
+                        == Self.reference(text, length: length)
+                )
+            }
+        }
+    }
+
+    @Test func shortTextIsLeftWhole() {
+        #expect(HadithSearchResultRow.excerpt(of: "إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ") == "إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ")
+    }
 }
 
 /// Where the tab is, and how a search result gets two levels down in one move.

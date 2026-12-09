@@ -45,6 +45,10 @@ final class NamesViewModel {
     /// under each cell.
     private(set) var matches: [DivineName] = []
 
+    /// Which language `phase` holds the names in, so a reappearance can be told from a language
+    /// change. Not observed: nothing draws it.
+    @ObservationIgnored private var loadedLanguage: AppLanguage?
+
     @ObservationIgnored private let useCase: GetNamesUseCase
     @ObservationIgnored private let tips: any NamesTipReporting
 
@@ -86,23 +90,46 @@ final class NamesViewModel {
 
     // MARK: Loading
 
-    /// Loads the names for a language.
+    /// Loads the names for a language, unless they are the ones already showing.
     ///
     /// Driven from the grid's `.task(id:)`, so a language change re-runs it and SwiftUI owns the
     /// lifetime — there is no stored `Task` here and nothing to cancel by hand.
+    ///
+    /// **That task also re-runs every time the grid reappears**, which is every return from a
+    /// name. Ninety-nine names already in hand for this language are the answer: resetting to
+    /// `.loading` would swap the grid for a spinner and lose the reader's place in it, only to
+    /// draw the same tiles again. A language change still reloads — the meanings are that
+    /// language's — and keeps the old grid up meanwhile rather than flashing a spinner, the same
+    /// rule `AdhkarViewModel.loadCategories()` follows. A load that failed is tried again.
     func load(in language: AppLanguage) async {
-        phase = .loading
+        if case .ready = phase {
+            guard language != loadedLanguage else { return }
+        } else {
+            phase = .loading
+        }
 
         do {
             let names = try await useCase.allNames(in: language)
             guard !Task.isCancelled else { return }
             phase = .ready(names)
+            loadedLanguage = language
         } catch {
             guard !Task.isCancelled else { return }
             phase = .unavailable
+            loadedLanguage = nil
         }
 
         filter()
+    }
+
+    /// Reports one visit to the grid, which is what the tip's "second visit" rule counts.
+    ///
+    /// Its own call rather than a side effect of `load(in:)`, because the two now happen at
+    /// different times: the load is skipped when the names are already here, and this view model
+    /// outlives the grid — it is cached for the session — so "loaded" no longer means "visited".
+    /// The grid calls this once per push, not once per reappearance; coming back from a name is
+    /// not a second visit, and by then the tip has been retired by `nameOpened()` anyway.
+    func gridOpened() async {
         await tips.namesOpened()
     }
 

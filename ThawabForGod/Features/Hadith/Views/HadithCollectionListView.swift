@@ -22,6 +22,10 @@ struct HadithCollectionListView: View {
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
 
+    /// Whether this screen's first progress load has run. See the `.task(id:)` at the foot of
+    /// `body`.
+    @State private var hasLoadedProgress = false
+
     var body: some View {
         @Bindable var viewModel = viewModel
 
@@ -56,10 +60,22 @@ struct HadithCollectionListView: View {
         // into a debounce — no stored `Task`, and no search for a word half-typed.
         .task(id: viewModel.searchText) { await viewModel.search() }
         .task { await viewModel.loadCollections() }
-        // Its own task, and re-run on every change to the stack rather than once: the reader
-        // leaves this screen to read and comes back with a new position and possibly new
-        // bookmarks, and nothing pushes that back up through a repository.
-        .task(id: coordinator.path) { await viewModel.loadProgress() }
+        // Its own task, and re-run whenever the stack comes back to this screen rather than once:
+        // the reader leaves to read or to review and comes back with a new position, possibly new
+        // bookmarks and a different number due, and nothing pushes that back up through a
+        // repository. Keyed on *being at the root* rather than on the whole path, because every
+        // push and every page turn used to reload it too — for a screen nobody could see, while
+        // the reading screen on top redrew its cards for the reassignment. Bookmarks and the deck
+        // changed on the reading screen are already written back by the toggles that changed
+        // them; what only a reload can bring is the position and what a review session answered,
+        // and the reader sees neither until they are back here.
+        .task(id: coordinator.path.isEmpty) {
+            // The first run loads whatever the stack holds: on the Mac and iPad the split view
+            // rebuilds this screen per section, with the reader possibly still pushed over it.
+            guard coordinator.path.isEmpty || !hasLoadedProgress else { return }
+            hasLoadedProgress = true
+            await viewModel.loadProgress()
+        }
     }
 
     /// The deck and the bookmarks, as a pair across the top.
@@ -119,12 +135,19 @@ struct HadithCollectionListView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(Self.bookmarksAnchor)
 
-                ForEach(viewModel.bookmarks) { kept in
-                    HadithSearchResultRow(
-                        hadith: kept.hadith,
-                        collection: name(of: kept.hadith.collectionID)
-                    ) {
-                        open(kept.hadith)
+                // Lazy, unlike the stacks around it: the collections are two rows, but the kept
+                // narrations grow without limit and each is a paragraph of Arabic. The rows are
+                // the lazy stack's direct children, which is the only way a lazy stack is lazy;
+                // the heading stays outside it, built eagerly, so the summary card's scroll to
+                // `bookmarksAnchor` always has something to find however far down it is.
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(viewModel.bookmarks) { kept in
+                        HadithSearchResultRow(
+                            hadith: kept.hadith,
+                            collection: name(of: kept.hadith.collectionID)
+                        ) {
+                            open(kept.hadith)
+                        }
                     }
                 }
             }

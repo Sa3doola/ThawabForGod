@@ -166,6 +166,80 @@ struct AdhkarViewModelTests {
         #expect(viewModel.sections.flatMap(\.categories).count == Self.chapters.count)
     }
 
+    /// `sections` became stored, recut when the text changes rather than on every read. The cut
+    /// must be exactly the one the computed property gave, so this holds it to a copy of that
+    /// property — folding the query per chapter, as it did — over queries in both scripts.
+    @Test(arguments: [
+        "", " ", "  -  ", "m", "M", "mor", "Morning", "morning evening", "evening morning",
+        "market", "MARKET", "entering market", "wind market", "the", "s", "slee", "zzz", "&",
+        "الريح", "الرِّيح", "ريح", "أذكار", "اذكار", "إذكار", "دعاء", "دعاء السوق", "السوق دخول",
+        "النوم", "الصباح والمساء", "ال", "د", "دعاء market", "؟",
+    ])
+    func storedSectionsMatchTheComputedOnes(query: String) async {
+        let viewModel = makeViewModel()
+        await viewModel.loadCategories()
+
+        viewModel.searchText = query
+
+        let reference = Self.referenceSections(Self.chapters, searchText: query)
+        #expect(viewModel.sections.map(\.group) == reference.map(\.group))
+        #expect(viewModel.sections.map { $0.categories.map(\.id) } == reference.map { $0.categories.map(\.id) })
+        #expect(viewModel.isSearching == !ArabicSearchQuery(query).tokens.isEmpty)
+    }
+
+    /// The text typed before the list arrives still filters it once it does.
+    @Test func aQueryTypedBeforeTheListLoadsStillApplies() async {
+        let viewModel = makeViewModel()
+
+        viewModel.searchText = "market"
+        #expect(viewModel.sections.isEmpty)
+        #expect(viewModel.isSearching)
+
+        await viewModel.loadCategories()
+
+        #expect(viewModel.sections.flatMap(\.categories).map(\.id) == ["entering-the-market"])
+    }
+
+    /// A keystroke that leaves the same chapters showing writes nothing, so the list does not
+    /// redraw for it — nor does the list reappearing and reloading the same chapters.
+    @Test func anUnchangedCutIsNotRewritten() async {
+        let viewModel = makeViewModel()
+        await viewModel.loadCategories()
+        viewModel.searchText = "mar"
+
+        let probe = ObservationProbe(viewModel) { _ = $0.sections; _ = $0.isSearching }
+        viewModel.searchText = "mark"
+        await viewModel.loadCategories()
+
+        #expect(!probe.fired)
+        #expect(viewModel.sections.flatMap(\.categories).map(\.id) == ["entering-the-market"])
+    }
+
+    /// The browse cut as it was when `sections` was a computed property, kept here as the
+    /// reference the stored one is checked against.
+    private static func referenceSections(
+        _ categories: [AdhkarCategory],
+        searchText: String
+    ) -> [AdhkarViewModel.Section] {
+        func haystack(_ category: AdhkarCategory) -> [String] {
+            ArabicSearchQuery(category.titleArabic).tokens
+                + ArabicSearchQuery(category.titleEnglish.lowercased()).tokens
+        }
+
+        func matches(_ category: AdhkarCategory) -> Bool {
+            let query = ArabicSearchQuery(searchText.lowercased())
+            guard !query.isEmpty else { return true }
+            let words = haystack(category)
+            return query.tokens.allSatisfy { token in words.contains { $0.hasPrefix(token) } }
+        }
+
+        let matching = categories.filter(matches)
+        return AdhkarGroup.allCases.compactMap { group in
+            let inGroup = matching.filter { $0.group == group }
+            return inGroup.isEmpty ? nil : AdhkarViewModel.Section(group: group, categories: inGroup)
+        }
+    }
+
     // MARK: Counting
 
     @Test func tappingCountsUpTowardsTheTarget() async {

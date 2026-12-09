@@ -30,14 +30,14 @@ struct HadithSearchResultRow: View {
     /// be the same height whatever the Dynamic Type setting does to it — and because a narration
     /// opens with its isnad, so the first line is chain of transmission rather than subject, and
     /// three lines is roughly where the words the reader searched for start to appear.
-    private static let excerpt = 220
+    static let excerptLength = 220
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 citation
 
-                Text(text)
+                Text(Self.excerpt(of: hadith.text))
                     .appFont(.subheadline)
                     .foregroundStyle(theme.textPrimary)
                     .lineSpacing(6)
@@ -55,15 +55,21 @@ struct HadithSearchResultRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The narration, cut to `excerpt` characters on a word boundary.
+    /// The narration, cut to `excerptLength` characters on a word boundary.
     ///
     /// Cut here rather than in the repository: what fits on a row is a fact about this view, and a
     /// repository that returned truncated text would have made the decision for every future
     /// caller, including a screen that wants the whole thing.
-    private var text: String {
-        guard hadith.text.count > Self.excerpt else { return hadith.text }
+    ///
+    /// **Never `text.count`.** Counting a `String` walks every grapheme in it, and a narration can
+    /// run to fourteen thousand characters of fully-vowelled Arabic — every combining mark folded
+    /// into its letter one by one — to learn only whether it is longer than 220. Taking the prefix
+    /// walks 220 and stops; whether that prefix reached the end of the text is the same question,
+    /// answered by comparing two indices. Static, so the test can hold it to the old answer.
+    static func excerpt(of text: String, length: Int = excerptLength) -> String {
+        let cut = text.prefix(length)
+        guard cut.endIndex < text.endIndex else { return text }
 
-        let cut = hadith.text.prefix(Self.excerpt)
         let end = cut.lastIndex(of: " ") ?? cut.endIndex
         return cut[..<end] + "…"
     }

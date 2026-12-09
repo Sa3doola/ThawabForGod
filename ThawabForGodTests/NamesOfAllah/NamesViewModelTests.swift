@@ -61,10 +61,68 @@ struct NamesViewModelTests {
         let (viewModel, tips) = makeViewModel()
 
         await viewModel.load(in: .english)
+        await viewModel.gridOpened()
         viewModel.nameOpened()
 
         #expect(tips.openedCalls == 1)
         #expect(tips.nameOpenedCalls == 1)
+    }
+
+    /// Loading is not a visit: the grid reports those itself, once per push, so a return from a
+    /// name — which re-runs the load — must not count as a second one.
+    @Test func loadingDonatesNothing() async {
+        let (viewModel, tips) = makeViewModel()
+
+        await viewModel.load(in: .english)
+        await viewModel.load(in: .english)
+
+        #expect(tips.openedCalls == 0)
+    }
+
+    // MARK: Returning to the grid
+
+    /// The grid's task re-runs on every return from a name. With the names already in hand for
+    /// that language there is nothing to fetch and nothing to replace with a spinner.
+    @Test func returningInTheSameLanguageNeitherRefetchesNorResets() async {
+        let repository = StubNamesRepository(.success(Self.sample))
+        let viewModel = NamesViewModel(useCase: GetNamesUseCase(repository: repository), tips: SpyNamesTipReporting())
+
+        await viewModel.load(in: .english)
+        viewModel.query = "Rah"
+        let matches = viewModel.matches
+
+        let changed = ObservationProbe(viewModel) { _ = $0.phase; _ = $0.matches }
+        await viewModel.load(in: .english)
+
+        #expect(repository.requestedLanguages == [.english])
+        #expect(viewModel.phase == .ready(Self.sample))
+        #expect(viewModel.matches == matches)
+        #expect(!changed.fired)
+    }
+
+    /// A language change is a different set of meanings, so it does fetch — without passing
+    /// through `.loading` on the way.
+    @Test func aLanguageChangeReloads() async {
+        let repository = StubNamesRepository(.success(Self.sample))
+        let viewModel = NamesViewModel(useCase: GetNamesUseCase(repository: repository), tips: SpyNamesTipReporting())
+
+        await viewModel.load(in: .english)
+        await viewModel.load(in: .arabic)
+
+        #expect(repository.requestedLanguages == [.english, .arabic])
+        #expect(viewModel.phase == .ready(Self.sample))
+    }
+
+    /// A load that failed is tried again on the next appearance rather than left failed.
+    @Test func aFailedLoadIsRetried() async {
+        let repository = StubNamesRepository(.failure(NamesStubError()))
+        let viewModel = NamesViewModel(useCase: GetNamesUseCase(repository: repository), tips: SpyNamesTipReporting())
+
+        await viewModel.load(in: .english)
+        await viewModel.load(in: .english)
+
+        #expect(repository.requestedLanguages == [.english, .english])
+        #expect(viewModel.phase == .unavailable)
     }
 
     // MARK: Searching

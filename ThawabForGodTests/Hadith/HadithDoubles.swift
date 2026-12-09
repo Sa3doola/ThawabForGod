@@ -231,6 +231,16 @@ nonisolated final class StubHadithMemorizationRepository: HadithMemorizationRepo
         }
     }
 
+    func count() async throws -> Int {
+        if let failure { throw failure }
+        return lock.withLock { _deck.count }
+    }
+
+    func dueCount(on date: Date) async throws -> Int {
+        if let failure { throw failure }
+        return lock.withLock { _deck.filter { $0.state.isDue(on: date) }.count }
+    }
+
     func add(_ memorization: HadithMemorization) async throws {
         if let failure { throw failure }
         lock.withLock {
