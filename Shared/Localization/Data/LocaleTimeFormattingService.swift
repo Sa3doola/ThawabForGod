@@ -8,163 +8,166 @@ import Foundation
 /// `DateFormatter`-backed clock times, one formatter per language/digit pairing.
 ///
 /// Safety invariant for `@unchecked Sendable`: every formatter is fully configured before anyone
-/// can reach it and never mutated afterwards. Foundation documents `DateFormatter` as safe for
-/// concurrent *formatting* under exactly that condition. The device-zone formatters are built in
-/// `init`; a formatter for another zone is built on first use, fully, and only then put in a
-/// cache that a lock guards. Building them once is worth the code — a running countdown
-/// reformats a screenful of times every second.
+/// can reach it and never mutated afterwards. Foundation documents `DateFormatter` and
+/// `NumberFormatter` as safe for concurrent *formatting* under exactly that condition. Each one
+/// is built on first use, in full, while `lock` is held, and only then put in a cache; the lock
+/// guards the two dictionaries and nothing else, so the formatting itself runs outside it.
+///
+/// Built once and kept, because a running countdown reformats a screenful of times every second.
+/// Built *lazily*, because there are some thirty possible formatters and a session uses a handful
+/// — one language, one digit system, one clock choice. Building every pairing up front cost the
+/// app a few dozen ICU pattern lookups before its first frame, and every preview and test that
+/// makes one of these paid the same.
 nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unchecked Sendable {
-    private struct Style: Hashable {
-        let language: AppLanguage
-        let system: NumberSystem
-        let clock: ClockFormat
+
+    /// Everything a date formatter can be asked for. Each case is one recipe in `makeFormatter`.
+    private enum DateKey: Hashable {
+        /// A clock time in the device's zone. Every language, digit and clock pairing is
+        /// reachable — twelve in all.
+        case time(AppLanguage, NumberSystem, ClockFormat)
+        /// A calendar date, which needs no clock choice — four rather than twelve.
+        case date(AppLanguage, NumberSystem)
+        /// The same four again, abbreviated and yearless — see `shortDateString(from:language:system:)`.
+        case shortDate(AppLanguage, NumberSystem)
+        /// Very short weekday names, one formatter per language — the strip's seven letters.
+        case weekday(AppLanguage)
+        /// A place's zone, when it is not the device's (PLAN D6). Most readers never pick a
+        /// distant city, and those who do pick one at a time.
+        case zoned(ZonedKind, AppLanguage, NumberSystem, zoneIdentifier: String)
     }
 
-    private let timeFormatters: [Style: DateFormatter]
-
-    /// Calendar dates, which need no clock choice — four rather than twelve.
-    private struct DateStyle: Hashable {
-        let language: AppLanguage
-        let system: NumberSystem
-    }
-
-    private let dateFormatters: [DateStyle: DateFormatter]
-
-    /// The same four again, abbreviated and yearless — see `shortDateString(from:language:system:)`.
-    private let shortDateFormatters: [DateStyle: DateFormatter]
-
-    /// Very short weekday names, one formatter per language — the strip's seven letters.
-    private let weekdayFormatters: [AppLanguage: DateFormatter]
-
-    /// Two digits, zero-padded, per numbering system. Padding a countdown by hand would mean
-    /// prepending a Latin `"0"` in front of Arabic-Indic digits.
-    private let paddedFormatters: [NumberSystem: NumberFormatter]
-
-    /// Leading component of a countdown — unpadded, so it reads `9:05`, not `09:05`.
-    private let plainFormatters: [NumberSystem: NumberFormatter]
-
-    /// Formatters for a place's zone, when it is not the device's (PLAN D6). Built on demand —
-    /// most readers never pick a distant city, and those who do pick one at a time.
     private enum ZonedKind: Hashable {
         case time(ClockFormat)
         case date
         case month
     }
 
-    private struct ZonedKey: Hashable {
-        let kind: ZonedKind
-        let language: AppLanguage
-        let system: NumberSystem
-        let zone: String
+    /// The parts of a countdown, per numbering system. Padding by hand would mean prepending a
+    /// Latin `"0"` in front of Arabic-Indic digits.
+    private enum NumberKey: Hashable {
+        /// Two digits, zero-padded.
+        case padded(NumberSystem)
+        /// The leading component — unpadded, so it reads `9:05`, not `09:05`.
+        case plain(NumberSystem)
     }
 
-    private let zonedLock = NSLock()
-    private var zonedFormatters: [ZonedKey: DateFormatter] = [:]
+    private let lock = NSLock()
+    private var dateFormatters: [DateKey: DateFormatter] = [:]
+    private var numberFormatters: [NumberKey: NumberFormatter] = [:]
 
-    init() {
-        var times: [Style: DateFormatter] = [:]
+    init() {}
 
-        // Twelve formatters — two languages, two digit systems, three clock choices. Every
-        // combination is reachable, and building them all here is what keeps a ticking
-        // countdown from allocating one per second.
-        for language in AppLanguage.allCases {
-            for system in NumberSystem.allCases {
-                for clock in ClockFormat.allCases {
-                    let locale = Locale(
-                        identifier: "\(language.rawValue)@numbers=\(system.numberingSystemTag)"
-                    )
+    // MARK: - The cache
 
-                    let formatter = DateFormatter()
-                    formatter.locale = locale
-                    // `autoupdatingCurrent`, not `current`: the app can outlive a flight, and
-                    // prayer times are meaningless in the departure city's zone.
-                    formatter.timeZone = .autoupdatingCurrent
-                    // A template rather than a fixed pattern, so the order of the parts and
-                    // the position of the AM/PM marker follow the locale even when the hour
-                    // cycle is the user's choice rather than the region's.
-                    formatter.setLocalizedDateFormatFromTemplate(clock.dateFormatTemplate)
-                    times[Style(language: language, system: system, clock: clock)] = formatter
-                }
-            }
+    /// The cached formatter for `key`, built in full under the lock the first time it is asked
+    /// for. `zone` is read only by a `.zoned` key, whose identifier it is.
+    private func formatter(for key: DateKey, zone: TimeZone = .autoupdatingCurrent) -> DateFormatter {
+        lock.withLock {
+            if let cached = dateFormatters[key] { return cached }
+            let formatter = Self.makeFormatter(for: key, zone: zone)
+            dateFormatters[key] = formatter
+            return formatter
         }
+    }
 
-        var dates: [DateStyle: DateFormatter] = [:]
-
-        for language in AppLanguage.allCases {
-            for system in NumberSystem.allCases {
-                let formatter = DateFormatter()
-                formatter.locale = Locale(
-                    identifier: "\(language.rawValue)@numbers=\(system.numberingSystemTag)"
-                )
-                formatter.timeZone = .autoupdatingCurrent
-                // Gregorian explicitly, not whatever the locale carries — see the protocol.
-                formatter.calendar = Calendar(identifier: .gregorian)
-                formatter.setLocalizedDateFormatFromTemplate("dMMMMy")
-                dates[DateStyle(language: language, system: system)] = formatter
-            }
+    private func formatter(for key: NumberKey) -> NumberFormatter {
+        lock.withLock {
+            if let cached = numberFormatters[key] { return cached }
+            let formatter = Self.makeFormatter(for: key)
+            numberFormatters[key] = formatter
+            return formatter
         }
+    }
 
-        var shortDates: [DateStyle: DateFormatter] = [:]
+    private static func locale(_ language: AppLanguage, _ system: NumberSystem) -> Locale {
+        Locale(identifier: "\(language.rawValue)@numbers=\(system.numberingSystemTag)")
+    }
 
-        for language in AppLanguage.allCases {
-            for system in NumberSystem.allCases {
-                let formatter = DateFormatter()
-                formatter.locale = Locale(
-                    identifier: "\(language.rawValue)@numbers=\(system.numberingSystemTag)"
-                )
-                formatter.timeZone = .autoupdatingCurrent
-                formatter.calendar = Calendar(identifier: .gregorian)
-                // `dMMM` — abbreviated month, no year. The template is what puts the day and the
-                // month in the order the language wants, which is not the same in both.
-                formatter.setLocalizedDateFormatFromTemplate("dMMM")
-                shortDates[DateStyle(language: language, system: system)] = formatter
-            }
-        }
+    /// One formatter, configured completely. The setters run in the order they always have, so
+    /// the output is byte-for-byte what the formatters built up front used to produce.
+    private static func makeFormatter(for key: DateKey, zone: TimeZone) -> DateFormatter {
+        let formatter = DateFormatter()
 
-        var weekdays: [AppLanguage: DateFormatter] = [:]
+        switch key {
+        case let .time(language, system, clock):
+            formatter.locale = locale(language, system)
+            // `autoupdatingCurrent`, not `current`: the app can outlive a flight, and prayer
+            // times are meaningless in the departure city's zone.
+            formatter.timeZone = .autoupdatingCurrent
+            // A template rather than a fixed pattern, so the order of the parts and the
+            // position of the AM/PM marker follow the locale even when the hour cycle is the
+            // user's choice rather than the region's.
+            formatter.setLocalizedDateFormatFromTemplate(clock.dateFormatTemplate)
 
-        for language in AppLanguage.allCases {
-            let formatter = DateFormatter()
+        case let .date(language, system):
+            formatter.locale = locale(language, system)
+            formatter.timeZone = .autoupdatingCurrent
+            // Gregorian explicitly, not whatever the locale carries — see the protocol.
+            formatter.calendar = Calendar(identifier: .gregorian)
+            formatter.setLocalizedDateFormatFromTemplate("dMMMMy")
+
+        case let .shortDate(language, system):
+            formatter.locale = locale(language, system)
+            formatter.timeZone = .autoupdatingCurrent
+            formatter.calendar = Calendar(identifier: .gregorian)
+            // `dMMM` — abbreviated month, no year. The template is what puts the day and the
+            // month in the order the language wants, which is not the same in both.
+            formatter.setLocalizedDateFormatFromTemplate("dMMM")
+
+        case let .weekday(language):
             formatter.locale = Locale(identifier: language.rawValue)
             formatter.timeZone = .autoupdatingCurrent
             formatter.calendar = Calendar(identifier: .gregorian)
             // `EEEEE` is the *narrow* weekday — one letter in English, one in Arabic. `EEE`
             // would be "Mon", which is three times the width the strip has for it.
             formatter.setLocalizedDateFormatFromTemplate("EEEEE")
-            weekdays[language] = formatter
+
+        case let .zoned(kind, language, system, _):
+            formatter.locale = locale(language, system)
+
+            switch kind {
+            case .time(let clock):
+                // The same template as the device-zone formatters, so only the clock differs.
+                formatter.setLocalizedDateFormatFromTemplate(clock.dateFormatTemplate)
+            case .date:
+                formatter.calendar = .gregorian(in: zone)
+                formatter.setLocalizedDateFormatFromTemplate("dMMMMy")
+            case .month:
+                formatter.calendar = .gregorian(in: zone)
+                formatter.setLocalizedDateFormatFromTemplate("LLLL")
+            }
+
+            // Last, so nothing set above can hand the formatter a different zone.
+            formatter.timeZone = zone
         }
 
-        self.timeFormatters = times
-        self.dateFormatters = dates
-        self.shortDateFormatters = shortDates
-        self.weekdayFormatters = weekdays
-        self.paddedFormatters = Self.numberFormatters(minimumIntegerDigits: 2)
-        self.plainFormatters = Self.numberFormatters(minimumIntegerDigits: 1)
+        return formatter
     }
 
-    private static func numberFormatters(minimumIntegerDigits: Int) -> [NumberSystem: NumberFormatter] {
-        var formatters: [NumberSystem: NumberFormatter] = [:]
-
-        for system in NumberSystem.allCases {
-            let formatter = NumberFormatter()
-            formatter.locale = Locale(identifier: system.localeIdentifier)
-            formatter.numberStyle = .none
-            formatter.minimumIntegerDigits = minimumIntegerDigits
-            // A countdown is a clock reading, not a quantity: `1:05:00`, never `1:05:000`.
-            formatter.usesGroupingSeparator = false
-            formatters[system] = formatter
+    private static func makeFormatter(for key: NumberKey) -> NumberFormatter {
+        let (system, minimumIntegerDigits) = switch key {
+        case .padded(let system): (system, 2)
+        case .plain(let system): (system, 1)
         }
 
-        return formatters
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: system.localeIdentifier)
+        formatter.numberStyle = .none
+        formatter.minimumIntegerDigits = minimumIntegerDigits
+        // A countdown is a clock reading, not a quantity: `1:05:00`, never `1:05:000`.
+        formatter.usesGroupingSeparator = false
+        return formatter
     }
+
+    // MARK: - TimeFormattingService
 
     func calendarNumberString(_ value: Int, system: NumberSystem) -> String {
-        plainFormatters[system]?.string(from: NSNumber(value: value)) ?? ""
+        formatter(for: .plain(system)).string(from: NSNumber(value: value)) ?? ""
     }
 
     func monthName(_ date: Date, in timeZone: TimeZone, language: AppLanguage) -> String {
-        let key = ZonedKey(kind: .month, language: language, system: .latin, zone: timeZone.identifier)
-        return zonedFormatter(for: key, timeZone: timeZone).string(from: date)
+        let key = DateKey.zoned(.month, language, .latin, zoneIdentifier: timeZone.identifier)
+        return formatter(for: key, zone: timeZone).string(from: date)
     }
 
     func timeString(
@@ -173,11 +176,7 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
         system: NumberSystem,
         clock: ClockFormat
     ) -> String {
-        let style = Style(language: language, system: system, clock: clock)
-        guard let formatter = timeFormatters[style] else {
-            return ""
-        }
-        return formatter.string(from: date)
+        formatter(for: .time(language, system, clock)).string(from: date)
     }
 
     func timeString(
@@ -187,18 +186,18 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
         clock: ClockFormat,
         timeZone: TimeZone
     ) -> String {
-        // The device's own zone goes through the formatters built in `init`, so an automatic
-        // place formats exactly as it always has.
+        // The device's own zone goes through the `autoupdatingCurrent` formatters, so an
+        // automatic place formats exactly as it always has.
         guard !Self.isDeviceZone(timeZone) else {
             return timeString(from: date, language: language, system: system, clock: clock)
         }
 
-        let key = ZonedKey(kind: .time(clock), language: language, system: system, zone: timeZone.identifier)
-        return zonedFormatter(for: key, timeZone: timeZone).string(from: date)
+        let key = DateKey.zoned(.time(clock), language, system, zoneIdentifier: timeZone.identifier)
+        return formatter(for: key, zone: timeZone).string(from: date)
     }
 
     func dateString(from date: Date, language: AppLanguage, system: NumberSystem) -> String {
-        dateFormatters[DateStyle(language: language, system: system)]?.string(from: date) ?? ""
+        formatter(for: .date(language, system)).string(from: date)
     }
 
     func dateString(
@@ -211,50 +210,20 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
             return dateString(from: date, language: language, system: system)
         }
 
-        let key = ZonedKey(kind: .date, language: language, system: system, zone: timeZone.identifier)
-        return zonedFormatter(for: key, timeZone: timeZone).string(from: date)
+        let key = DateKey.zoned(.date, language, system, zoneIdentifier: timeZone.identifier)
+        return formatter(for: key, zone: timeZone).string(from: date)
     }
 
     private static func isDeviceZone(_ timeZone: TimeZone) -> Bool {
         timeZone.identifier == TimeZone.autoupdatingCurrent.identifier
     }
 
-    /// The cached formatter for `key`, built in full under the lock the first time it is asked for.
-    private func zonedFormatter(for key: ZonedKey, timeZone: TimeZone) -> DateFormatter {
-        zonedLock.withLock {
-            if let cached = zonedFormatters[key] { return cached }
-
-            let formatter = DateFormatter()
-            formatter.locale = Locale(
-                identifier: "\(key.language.rawValue)@numbers=\(key.system.numberingSystemTag)"
-            )
-
-            switch key.kind {
-            case .time(let clock):
-                // The same template as the device-zone formatters, so only the clock differs.
-                formatter.setLocalizedDateFormatFromTemplate(clock.dateFormatTemplate)
-            case .date:
-                formatter.calendar = .gregorian(in: timeZone)
-                formatter.setLocalizedDateFormatFromTemplate("dMMMMy")
-            case .month:
-                formatter.calendar = .gregorian(in: timeZone)
-                formatter.setLocalizedDateFormatFromTemplate("LLLL")
-            }
-
-            // Last, so nothing set above can hand the formatter a different zone.
-            formatter.timeZone = timeZone
-
-            zonedFormatters[key] = formatter
-            return formatter
-        }
-    }
-
     func shortDateString(from date: Date, language: AppLanguage, system: NumberSystem) -> String {
-        shortDateFormatters[DateStyle(language: language, system: system)]?.string(from: date) ?? ""
+        formatter(for: .shortDate(language, system)).string(from: date)
     }
 
     func weekdayString(from date: Date, language: AppLanguage) -> String {
-        weekdayFormatters[language]?.string(from: date) ?? ""
+        formatter(for: .weekday(language)).string(from: date)
     }
 
     func countdownString(from interval: TimeInterval, system: NumberSystem) -> String {
@@ -300,10 +269,10 @@ nonisolated final class LocaleTimeFormattingService: TimeFormattingService, @unc
     }
 
     private func plain(_ value: Int, _ system: NumberSystem) -> String {
-        plainFormatters[system]?.string(from: NSNumber(value: value)) ?? String(value)
+        formatter(for: .plain(system)).string(from: NSNumber(value: value)) ?? String(value)
     }
 
     private func padded(_ value: Int, _ system: NumberSystem) -> String {
-        paddedFormatters[system]?.string(from: NSNumber(value: value)) ?? String(format: "%02d", value)
+        formatter(for: .padded(system)).string(from: NSNumber(value: value)) ?? String(format: "%02d", value)
     }
 }

@@ -122,7 +122,10 @@ struct ReminderCardView: View {
 /// correct, because both bundles carry the same string catalog and iOS gives them the same
 /// preferred localization.
 private struct ReminderCardStyle {
-    private let times = LocaleTimeFormattingService()
+    /// Shared rather than owned: the style is a stored property of the card view, so it is made
+    /// again whenever the view value is, and the formatters are worth keeping across those.
+    private static let times = LocaleTimeFormattingService()
+    private var times: LocaleTimeFormattingService { Self.times }
     private let language = AppLanguage.current()
     private let numberSystem: NumberSystem
     private let clockFormat: ClockFormat
