@@ -55,7 +55,9 @@ struct SeparatedReaderView: View {
     /// attributed string and the translations' size.
     @ScaledMetric(relativeTo: .title3) private var typeScale: CGFloat = 1
 
-    /// Ayah at the top of the viewport.
+    /// Ayah at the top of the viewport. Owned here but **never read in `body`**: it changes with
+    /// every ayah scrolled past, and a read here would re-run the whole list each time. Only
+    /// `SeparatedTopAyahTracking` and the initial jump's task read it.
     @State private var topAyah: VerseReference?
     /// Whether the initial jump has happened; it happens once, after the translations settle.
     @State private var didJump = false
@@ -82,6 +84,8 @@ struct SeparatedReaderView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                     }
+                    // Rows compare by value (`.equatable()`): when this body runs, a row whose ayah,
+                    // selection and translations did not change is not rebuilt.
                     ForEach(ayahs) { ayah in
                         SeparatedAyahRow(
                             ayah: ayah,
@@ -89,10 +93,10 @@ struct SeparatedReaderView: View {
                             textSize: settings.textSize,
                             translations: translations.translations(for: ayah.id),
                             isSelected: selectedAyah == ayah.id,
-                            marks: marks
-                        ) {
-                            onSelect(ayah.id)
-                        }
+                            marks: marks,
+                            onSelect: onSelect
+                        )
+                        .equatable()
                         .id(ayah.id)
                     }
                     // A sibling with no `.id`: the scroll position is typed `VerseReference`.
@@ -104,7 +108,7 @@ struct SeparatedReaderView: View {
                 .scrollTargetLayout()
                 .padding(.horizontal)
             }
-            .scrollPosition(id: $topAyah, anchor: .top)
+            .modifier(SeparatedTopAyahTracking(topAyah: $topAyah, onChange: onTopAyahChange))
             .task(id: TranslationKey(
                 surah: surah.number, isShown: settings.showsTranslationInSeparated, enabled: settings.enabledTranslations
             )) {
@@ -128,9 +132,6 @@ struct SeparatedReaderView: View {
         // Quran text is right-to-left whatever the interface language.
         .environment(\.layoutDirection, .rightToLeft)
         .background(palette.background)
-        .onChange(of: topAyah) { _, ayah in
-            if let ayah { onTopAyahChange(ayah) }
-        }
     }
 
     /// The banner, with the Surah Info menu when the build has surah information.
@@ -162,6 +163,22 @@ struct SeparatedReaderView: View {
             scaledSize: settings.textSize * Double(typeScale),
             hafsIsRegistered: faces.contains(.ayahText)
         )
+    }
+}
+
+/// Binds the list's scroll position to the ayah at the top and reports each change. A modifier of
+/// its own so the value is read in this body, which re-runs per ayah scrolled past, rather than in
+/// the list's, where the same read re-ran the `ForEach` over every built row.
+private struct SeparatedTopAyahTracking: ViewModifier {
+    @Binding var topAyah: VerseReference?
+    let onChange: (VerseReference) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition(id: $topAyah, anchor: .top)
+            .onChange(of: topAyah) { _, ayah in
+                if let ayah { onChange(ayah) }
+            }
     }
 }
 

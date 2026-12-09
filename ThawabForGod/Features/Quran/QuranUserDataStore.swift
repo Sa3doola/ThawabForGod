@@ -109,13 +109,16 @@ final class QuranUserDataStore: QuranReadingPositionRecording {
 
     /// What the pages draw from. The closures read the dictionaries, so a page that calls them
     /// while it draws is observing this store.
-    var marks: QuranAyahMarks {
-        QuranAyahMarks(
-            highlight: { [self] in highlight(for: $0) },
-            isBookmarked: { [self] in isBookmarked($0) },
-            noteText: { [self] in note(for: $0)?.text }
-        )
-    }
+    ///
+    /// Built once rather than per read: the reader hands it down through every view to the pages,
+    /// and a new set of closures on each pass made each of those views look changed. Weak, so the
+    /// set does not keep the store alive (it is the store's own property).
+    @ObservationIgnored private(set) lazy var marks = QuranAyahMarks(
+        source: self,
+        highlight: { [weak self] in self?.highlight(for: $0) },
+        isBookmarked: { [weak self] in self?.isBookmarked($0) ?? false },
+        noteText: { [weak self] in self?.note(for: $0)?.text }
+    )
 
     // MARK: Writing
 

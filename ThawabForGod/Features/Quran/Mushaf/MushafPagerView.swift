@@ -13,18 +13,32 @@ extension EnvironmentValues {
 
 /// Shows or hides the reader's chrome (iPhone immersive reading). Set on the pager's row only
 /// while that applies; `nil` elsewhere, where a tap outside the text does nothing.
-struct MushafChromeToggle {
-    let toggle: () -> Void
+///
+/// **A value, not a closure.** The pager builds this in a body that runs on every page turn, and
+/// every page reads it from the environment; a closure has no equality, so each turn's new one
+/// counted as a change and redrew every built page. What it holds is compared instead: the same
+/// reading state and the same motion setting are the same toggle.
+nonisolated struct MushafChromeToggle: Equatable {
+    let state: MushafReadingState
+    let reduceMotion: Bool
 
     /// iPhone immersive reading: a tap outside the text shows or hides the chrome. Off with
     /// VoiceOver (it pages with its own gestures), and on iPad and the Mac. Set once for the
-    /// pager, not per unit: the same closure for every page, in either page-turn mode.
+    /// pager, not per unit: the same toggle for every page, in either page-turn mode.
+    @MainActor
     static func pager(state: MushafReadingState, voiceOverEnabled: Bool, reduceMotion: Bool) -> MushafChromeToggle? {
         guard DeviceKind.isPhone, !voiceOverEnabled else { return nil }
-        return MushafChromeToggle(
-            // Reduce Motion: the bars appear and go without sliding.
-            toggle: { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { state.isChromeHidden.toggle() } }
-        )
+        return MushafChromeToggle(state: state, reduceMotion: reduceMotion)
+    }
+
+    @MainActor
+    func toggle() {
+        // Reduce Motion: the bars appear and go without sliding.
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { state.isChromeHidden.toggle() }
+    }
+
+    static func == (lhs: MushafChromeToggle, rhs: MushafChromeToggle) -> Bool {
+        lhs.state === rhs.state && lhs.reduceMotion == rhs.reduceMotion
     }
 }
 
@@ -381,7 +395,8 @@ struct MushafUnitView: View {
                 basmala: corpus.basmala,
                 surahs: corpus.surahs,
                 services: services,
-                selectedAyah: state.selectedAyah,
+                // Only when it is on this page: the other pages are handed `nil` as before the tap.
+                selectedAyah: page.selection(state.selectedAyah),
                 marks: marks,
                 marginMarkers: settings.showsMarginMarkers ? corpus.marginMarkers(page: number) : [],
                 gutterEdge: gutter,

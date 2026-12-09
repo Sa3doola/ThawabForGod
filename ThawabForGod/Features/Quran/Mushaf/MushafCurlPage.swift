@@ -78,7 +78,8 @@ private struct MushafCurlPageContent: View {
     var body: some View {
         // Read at the top level of this body so the page observes the store and the selection.
         let pageMarks = marks.snapshot(of: corpus.page(page)?.ayahs ?? [])
-        let selected = state.selectedAyah
+        // Narrowed to this page, so a tap elsewhere hands the page the same `nil` as before.
+        let selected = corpus.page(page)?.selection(state.selectedAyah)
         let markers = settings.showsMarginMarkers ? corpus.marginMarkers(page: page) : []
         content(marks: pageMarks, selected: selected, markers: markers)
             .padding(insets)

@@ -9,15 +9,28 @@ import SwiftUI
 /// right-to-left and justified to the full width — a single `Text` cannot justify.
 ///
 /// Ported from Mushaf. The ayah context menu arrives with the ayah actions (M5).
-struct JustifiedLine: View {
+///
+/// **Equatable, and drawn through `.equatable()`.** A page holds fifteen of these and a tap changes
+/// the selection on one or two, so the page hands each line only its own share (`selection(_:)`,
+/// `highlights(in:)`) and the rest compare equal and are skipped. `onSelect` is left out of the
+/// comparison: a closure has no equality, and every caller's forwards to the same coordinator,
+/// so a line kept with an earlier one still selects the same way.
+struct JustifiedLine: View, Equatable {
     let line: MushafLine
     let renderer: PageRenderer
     let fontSize: CGFloat
     let isCentered: Bool
+    /// The selection, when it is on this line; `nil` otherwise.
     let selectedAyah: VerseReference?
     /// The reader's highlight colours for ayahs on this line, drawn as bands like the selection.
     var highlights: [VerseReference: HighlightColor] = [:]
     let onSelect: (VerseReference) -> Void
+
+    static func == (lhs: JustifiedLine, rhs: JustifiedLine) -> Bool {
+        lhs.line == rhs.line && lhs.renderer == rhs.renderer && lhs.fontSize == rhs.fontSize
+            && lhs.isCentered == rhs.isCentered && lhs.selectedAyah == rhs.selectedAyah
+            && lhs.highlights == rhs.highlights
+    }
 
     @Environment(\.quranFaces) private var faces
     @Environment(\.readingPalette) private var palette
