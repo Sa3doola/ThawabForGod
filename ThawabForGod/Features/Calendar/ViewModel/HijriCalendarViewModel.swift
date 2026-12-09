@@ -210,14 +210,15 @@ final class HijriCalendarViewModel {
     }
 
     /// The occasions on a civil day, one-off ones first.
+    ///
+    /// A lookup in the year's index rather than a scan of the year: every cell of the grid asks
+    /// this for its accessibility label, on every redraw.
     func occasions(on day: Date) -> [IslamicOccasion] {
         trackOffset()
         let start = gregorian.startOfDay(for: day)
         let year = calendar.monthKey(containing: start).year
-        let found = resolver(hijriYear: year).filter { occurrence in
-            occurrence.days.contains { gregorian.isDate($0.gregorian, inSameDayAs: start) }
-        }
-        return found.map(\.occasion).sorted { !$0.isRecurring && $1.isRecurring }
+        let found = resolver.occasionsByDay(hijriYear: year)[start] ?? []
+        return found.sorted { !$0.isRecurring && $1.isRecurring }
     }
 
     /// The next one-off occasions from today, under way ones included.

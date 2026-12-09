@@ -30,10 +30,19 @@ nonisolated final class ResolveOccasionDatesUseCase: @unchecked Sendable {
 
     private struct CacheKey: Hashable { let year: Int; let offset: Int }
 
+    /// A year resolved, in both the shapes its readers ask for: the occurrences in order, and the
+    /// same occasions filed by civil day. The second exists because the calendar asks "what is on
+    /// this day?" once per cell per redraw, and answering that by scanning the year's ~180
+    /// occurrences for each of thirty cells is what made a tap on a day slow.
+    private struct Resolved: Sendable {
+        let occurrences: [OccasionOccurrence]
+        let byDay: [Date: [IslamicOccasion]]
+    }
+
     private let repository: any IslamicOccasionsRepositoring
     private let calendar: any HijriCalendarServicing
     private let dayOffset: @Sendable () -> Int
-    private let cache = OSAllocatedUnfairLock(initialState: [CacheKey: [OccasionOccurrence]]())
+    private let cache = OSAllocatedUnfairLock(initialState: [CacheKey: Resolved]())
 
     init(
         repository: any IslamicOccasionsRepositoring,
@@ -47,6 +56,17 @@ nonisolated final class ResolveOccasionDatesUseCase: @unchecked Sendable {
 
     /// Every occurrence in the year, earliest first.
     func callAsFunction(hijriYear: Int) -> [OccasionOccurrence] {
+        resolved(hijriYear: hijriYear).occurrences
+    }
+
+    /// The occasions on one civil day of the year, keyed by the start of that day as the month
+    /// grids give it, in the order `callAsFunction(hijriYear:)` lists their occurrences. A day
+    /// with nothing on it is absent rather than empty.
+    func occasionsByDay(hijriYear: Int) -> [Date: [IslamicOccasion]] {
+        resolved(hijriYear: hijriYear).byDay
+    }
+
+    private func resolved(hijriYear: Int) -> Resolved {
         let key = CacheKey(year: hijriYear, offset: HijriDayOffset.clamp(dayOffset()))
         if let cached = cache.withLock({ $0[key] }) { return cached }
 
@@ -69,7 +89,15 @@ nonisolated final class ResolveOccasionDatesUseCase: @unchecked Sendable {
             }
         }
         result.sort { $0.first.gregorian < $1.first.gregorian }
-        let resolved = result
+
+        var byDay: [Date: [IslamicOccasion]] = [:]
+        for occurrence in result {
+            for day in occurrence.days {
+                byDay[day.gregorian, default: []].append(occurrence.occasion)
+            }
+        }
+
+        let resolved = Resolved(occurrences: result, byDay: byDay)
         cache.withLock { $0[key] = resolved }
         return resolved
     }

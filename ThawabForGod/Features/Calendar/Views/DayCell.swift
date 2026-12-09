@@ -15,7 +15,8 @@ struct DayCell: View {
     let marker: DayMarker
     let gregorianNumber: Int
     let isToday: Bool
-    let isSelected: Bool
+    /// Asked in `body`, so a change of selection invalidates the cell and not the grid around it.
+    let isSelected: () -> Bool
     let showGregorian: Bool
     let rowHeight: CGFloat
     let accessibilityLabel: String
@@ -28,6 +29,7 @@ struct DayCell: View {
     private let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
     var body: some View {
+        let isSelected = isSelected()
         Button(action: select) {
             VStack(spacing: 2) {
                 Text(l10n.string(day.number, grouped: false))

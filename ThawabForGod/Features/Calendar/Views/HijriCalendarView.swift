@@ -150,19 +150,18 @@ struct HijriCalendarView: View {
     }
 
     /// `October – November 2026`, in the app's language and digits.
+    ///
+    /// The month names come from the formatting service's cached formatter rather than one built
+    /// here: this runs on every redraw, and a `DateFormatter` is the expensive thing to make.
     private func gregorianSpan(of key: HijriMonthKey) -> String? {
         guard let span = viewModel.gregorianSpan(of: key) else { return nil }
-        let formatter = DateFormatter()
-        formatter.locale = l10n.language.locale
-        formatter.calendar = viewModel.gregorianCalendar
-        formatter.timeZone = viewModel.gregorianCalendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("LLLL")
+        let calendar = viewModel.gregorianCalendar
 
         return GregorianMonthSpan.text(
             first: span.first,
             last: span.last,
-            calendar: viewModel.gregorianCalendar,
-            monthName: formatter.string(from:),
+            calendar: calendar,
+            monthName: { l10n.monthName($0, in: calendar.timeZone) },
             year: { l10n.string($0, grouped: false) }
         )
     }

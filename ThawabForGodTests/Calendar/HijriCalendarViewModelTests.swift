@@ -128,6 +128,47 @@ struct HijriCalendarViewModelTests {
         #expect(model.occasions(on: date(2025, 6, 30)).map(\.id) == ["monday_thursday"])
     }
 
+    /// `occasions(on:)` reads a per-day index now; before, it scanned the whole year for every
+    /// cell. The grid's accessibility labels are built from it, so the answer must be the old
+    /// scan's to the letter — same occasions, same order — on every day, at every offset.
+    @Test(arguments: [-1, 0, 2])
+    func theIndexedLookupMatchesTheYearScanOnEveryDay(offset: Int) {
+        let model = makeViewModel(offset: offset)
+        let months = HijriCalendarService(timeZone: .gmt, dayOffset: { offset })
+        let resolver = ResolveOccasionDatesUseCase(
+            repository: BundledOccasionsRepository(),
+            calendar: months,
+            dayOffset: { offset }
+        )
+        let gregorian = Self.gregorian
+
+        // The scan `occasions(on:)` used to run, verbatim.
+        func scanned(_ day: Date) -> [String] {
+            let start = gregorian.startOfDay(for: day)
+            let year = months.monthKey(containing: start).year
+            let found = resolver(hijriYear: year).filter { occurrence in
+                occurrence.days.contains { gregorian.isDate($0.gregorian, inSameDayAs: start) }
+            }
+            return found.map(\.occasion).sorted { !$0.isRecurring && $1.isRecurring }.map(\.id)
+        }
+
+        // 1446 and 1447 — two whole years, so the turn of the year is crossed too.
+        var day = date(2024, 7, 1)
+        var checked = 0
+        var withOccasions = 0
+        while day < date(2026, 6, 20) {
+            let expected = scanned(day)
+            #expect(model.occasions(on: day).map(\.id) == expected, "\(day)")
+            // An hour into the day is the same day: the lookup is by civil day, not by instant.
+            #expect(model.occasions(on: day.addingTimeInterval(3600)).map(\.id) == expected)
+            checked += 1
+            if !expected.isEmpty { withOccasions += 1 }
+            day = gregorian.date(byAdding: .day, value: 1, to: day)!
+        }
+        #expect(checked > 700)
+        #expect(withOccasions > 100)
+    }
+
     @Test func theOffsetMovesTheMarkersToo() throws {
         let model = makeViewModel(offset: 1)
         let grid = try #require(model.grid(for: HijriMonthKey(year: 1447, month: .muharram)))
@@ -263,6 +304,29 @@ struct CalendarPolishTests {
         #expect(text(date(2026, 10, 3), date(2026, 10, 30)) == "m10 y2026")
         #expect(text(date(2026, 10, 12), date(2026, 11, 10)) == "m10 – m11 y2026")
         #expect(text(date(2026, 12, 20), date(2027, 1, 18)) == "m12 y2026 – m1 y2027")
+    }
+
+    /// The calendar's header used to build a `LLLL` formatter on every redraw; it now asks the
+    /// formatting service's cached one. Same names, every month, both languages, two zones.
+    @Test(arguments: AppLanguage.allCases)
+    func cachedMonthNameMatchesTheFormatterTheHeaderBuilt(language: AppLanguage) throws {
+        let service = LocaleTimeFormattingService()
+        for zone in [TimeZone.gmt, try #require(TimeZone(identifier: "America/Los_Angeles"))] {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+
+            let formatter = DateFormatter()
+            formatter.locale = language.locale
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.setLocalizedDateFormatFromTemplate("LLLL")
+
+            for month in 1...12 {
+                // Just after midnight on the 1st, where a zone mix-up would name the month before.
+                let day = try #require(calendar.date(from: DateComponents(year: 2026, month: month, day: 1, minute: 1)))
+                #expect(service.monthName(day, in: zone, language: language) == formatter.string(from: day))
+            }
+        }
     }
 
     @Test func spanIsInArabicWithArabicIndicDigits() {
