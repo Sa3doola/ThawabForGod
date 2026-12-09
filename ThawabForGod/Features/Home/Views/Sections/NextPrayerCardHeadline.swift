@@ -107,6 +107,15 @@ struct PrayerHeroHeadline: View {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// The eyebrow symbol's box: the caption's own size, scaled as the caption is.
+    ///
+    /// The symbol is the upcoming prayer's, and the six are not one height — `sun.max` and
+    /// `sun.haze` stand taller than `sunrise` — so left to itself the eyebrow, and the hero with
+    /// it, grew or shrank by up to six points each time a prayer arrived, and the loading hero
+    /// could never match the ready one (REVIEW-R2 finding 3). A box shorter than the caption's
+    /// line leaves the words to decide the height; the symbol is drawn centred in it as before.
+    @ScaledMetric(relativeTo: .caption) private var eyebrowSymbolHeight = AppTextStyle.caption.nominalSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
             Label {
@@ -116,6 +125,7 @@ struct PrayerHeroHeadline: View {
             } icon: {
                 Image(systemName: state.upcoming.prayer.symbol)
                     .imageScale(.small)
+                    .frame(height: eyebrowSymbolHeight)
             }
             .foregroundStyle(theme.textSecondary)
 

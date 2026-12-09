@@ -56,6 +56,15 @@ enum HomeUITest {
             "Home's prayer card is not on screen",
             file: file, line: line
         )
+        // The seed is recorded after launch, one activity at a time and the Quran's first. While
+        // only the Quran's is in, Recent activity has nothing to draw beside Continue reading and
+        // is absent, so a test reading the page that early sees four sections, not five. Every
+        // test here starts from the page as `sectionOrder` describes it.
+        XCTAssertTrue(
+            app.homeSection("lastActivity").waitForExistence(timeout: 15),
+            "Recent activity never appeared: the screenshot seed did not reach Home",
+            file: file, line: line
+        )
         return app
     }
 

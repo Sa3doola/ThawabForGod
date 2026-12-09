@@ -4,7 +4,8 @@ import SwiftUI
 /// Fixed, synchronous Home states for the canvas. No preview starts the live Home task.
 @MainActor
 enum HomePreviewMatrix {
-    enum Moment { case day, afterIsha, unavailable }
+    /// `loading` is the first frame: the view model built, its day not yet computed.
+    enum Moment { case day, afterIsha, unavailable, loading }
 
     static func model(
         language: AppLanguage = .english,
@@ -43,7 +44,9 @@ enum HomePreviewMatrix {
             clock: clock,
             calendar: calendar
         )
-        model.reload(coordinates: coordinates)
+        if moment != .loading {
+            model.reload(coordinates: coordinates)
+        }
         let reading = HomeViewModel.ContinueReading(
             reference: VerseReference(surah: 1, verse: 1),
             surahName: language == .arabic ? "الفاتحة" : "Al-Fatiha"

@@ -124,12 +124,18 @@ nonisolated struct NextPrayerState: Equatable, Sendable {
     ///
     /// On the next day's six only the countdown's own Fajr is picked out — nothing in a day that
     /// has not started is current or behind us. On today's six: the next marker, then the open
-    /// window, then what has passed. After Isha with no next day to show, that leaves Isha current
-    /// and nothing next, because today's Fajr is not the one being counted down to.
+    /// window, then what has passed.
+    ///
+    /// **After Isha with no next day to show** (a polar next day, PLAN §3.8) the strip is today's
+    /// six with **nothing filled**: every one of them is behind us, the countdown is for a Fajr
+    /// that is not on the strip, and a tinted "current" Isha would claim a window the countdown
+    /// has already left (REVIEW-R2 finding 2). So all six are dimmed, which is how the strip has
+    /// always looked after Isha.
     func stripMarker(for prayer: Prayer) -> DayMarker {
         if stripShowsNextDay {
             return upcoming.isTomorrow && upcoming.prayer == prayer ? .next : .ahead
         }
+        if upcoming.isTomorrow { return .passed }
         if isUpcoming(prayer) { return .next }
         if isCurrent(prayer) { return .current }
         if hasPassed(prayer) { return .passed }

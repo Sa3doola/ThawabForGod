@@ -104,12 +104,10 @@ private struct DayPrayerEntry: View {
                 .imageScale(.medium)
                 .foregroundStyle(primaryInk)
 
-            Text(l10n.string(time.prayer.labelKey))
-                .appFont(.caption, weight: marker == .next ? .semibold : .regular)
+            DayMarkerLine(text: l10n.string(time.prayer.labelKey), weight: weight)
                 .foregroundStyle(primaryInk)
 
-            Text(l10n.timeString(time.date, in: timeZone))
-                .appFont(.caption, weight: marker == .next ? .semibold : .regular)
+            DayMarkerLine(text: l10n.timeString(time.date, in: timeZone), weight: weight)
                 .foregroundStyle(secondaryInk)
                 .monospacedDigit()
         }
@@ -136,6 +134,9 @@ private struct DayPrayerEntry: View {
         .accessibilityAddTraits(marker == .next || marker == .current ? .isSelected : [])
     }
 
+    /// Semibold on the filled tile, so the next prayer's name and time carry their own weight.
+    private var weight: Font.Weight { marker == .next ? .semibold : .regular }
+
     /// Filled for the next prayer, tinted for the open window, bare otherwise.
     private var fill: Color {
         switch marker {
@@ -153,5 +154,32 @@ private struct DayPrayerEntry: View {
 
     private var secondaryInk: Color {
         marker == .next ? theme.onRailInk : theme.textSecondary
+    }
+}
+
+/// One of a marker's two lines, always the height of an *unshrunk* line.
+///
+/// The lines shrink to fit their column (see `DayPrayerEntry`), and a shrunk line is a shorter
+/// one. How far a line shrinks depends on its words and its weight — the next prayer's is
+/// semibold, so it is wider and shrinks further — so at an accessibility size, three to a row,
+/// the strip came out two points taller or shorter depending on which prayer was next, and the
+/// hero with it (REVIEW-R2 finding 3). Underneath each line sits an invisible copy at full size,
+/// squeezed to no width so it can only ever be one line tall: the line is then that tall whatever
+/// it shrinks to, and the height belongs to the type size alone.
+private struct DayMarkerLine: View {
+    let text: String
+    let weight: Font.Weight
+
+    var body: some View {
+        ZStack {
+            Text(text)
+                .appFont(.caption, weight: weight)
+                .minimumScaleFactor(1)
+                .frame(width: 0)
+                .hidden()
+
+            Text(text)
+                .appFont(.caption, weight: weight)
+        }
     }
 }

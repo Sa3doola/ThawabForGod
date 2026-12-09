@@ -333,8 +333,10 @@ struct HomeViewModelTests {
         #expect(state.stripSchedule == state.schedule)
         #expect(state.upcoming.isTomorrow)
         #expect(viewModel.countdown == 7 * 3600)
-        #expect(state.times.allSatisfy { state.stripMarker(for: $0.prayer) != .next })
-        #expect(state.stripMarker(for: .isha) == .current)
+        // Nothing filled and nothing tinted: all six are behind us.
+        for prayer in Prayer.allCases {
+            #expect(state.stripMarker(for: prayer) == .passed, "\(prayer)")
+        }
     }
 
     @Test func beforeFajrNothingIsCurrentAndFajrIsNext() throws {
@@ -855,6 +857,55 @@ struct HomeViewModelTests {
 
         #expect(viewModel.sections.contains(.continueReading))
         #expect(viewModel.visibleRecentActivities.map(\.id) == [.quran, .adhkar, .tasbih])
+    }
+
+    /// Recent activity is drawn when its *visible* list has something in it — the list the section
+    /// is handed — so the card and the chips are never decided from two different lists.
+    @Test func recentActivityIsRenderedFromTheVisibleList() {
+        let viewModel = homeWithReadingAndChips(store: InMemorySettingsStore())
+
+        #expect(viewModel.renderableSections.contains(.continueReading))
+        #expect(viewModel.renderableSections.contains(.lastActivity))
+    }
+
+    /// A history that is only the Quran, with the card saying the same thing: the chip goes, and
+    /// with it the section — no heading over an empty row.
+    @Test func aQuranOnlyHistoryBesideTheCardDrawsNoRecentActivity() {
+        let now = PrayerTimeFixtures.instant(today, hour: 13)
+        let (viewModel, _) = makeViewModel(at: now, settingsStore: InMemorySettingsStore())
+        let verse = VerseReference(surah: 1, verse: 1)
+        viewModel.seedForPreview(
+            placeName: nil,
+            continueReading: HomeViewModel.ContinueReading(reference: verse, surahName: "Al-Fatiha"),
+            recentActivities: [
+                HomeViewModel.RecentActivityItem(activity: .quran(verse, of: 7, at: now), subject: "Al-Fatiha"),
+            ]
+        )
+
+        #expect(viewModel.visibleRecentActivities.isEmpty)
+        #expect(viewModel.renderableSections.contains(.continueReading))
+        #expect(!viewModel.renderableSections.contains(.lastActivity))
+    }
+
+    /// With the card hidden, the same Quran-only history is the one way back, so it is drawn.
+    @Test func aQuranOnlyHistoryWithTheCardHiddenDrawsRecentActivity() {
+        let store = InMemorySettingsStore()
+        setContinueReading(false, in: store)
+        let now = PrayerTimeFixtures.instant(today, hour: 13)
+        let (viewModel, _) = makeViewModel(at: now, settingsStore: store)
+        let verse = VerseReference(surah: 1, verse: 1)
+        viewModel.seedForPreview(
+            placeName: nil,
+            continueReading: HomeViewModel.ContinueReading(reference: verse, surahName: "Al-Fatiha"),
+            recentActivities: [
+                HomeViewModel.RecentActivityItem(activity: .quran(verse, of: 7, at: now), subject: "Al-Fatiha"),
+            ]
+        )
+
+        viewModel.reloadLayout()
+
+        #expect(!viewModel.renderableSections.contains(.continueReading))
+        #expect(viewModel.renderableSections.contains(.lastActivity))
     }
     #endif
 

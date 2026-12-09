@@ -172,25 +172,9 @@ struct HomeView: View {
         return HomeFlowPlan.Hinge(center: fold.leadingWidth + fold.gutterWidth / 2, width: fold.gutterWidth)
     }
 
-    /// The arrangement, minus the sections that would draw nothing.
-    ///
-    /// Two sections are conditional on having something to say — "continue reading" before
-    /// anything has been read, recent activity before anything has been done. In one column an
-    /// empty one costs nothing, but beside another card it costs a hole, and an empty section as a
-    /// child of the flow would still be counted for pairing and dealing. So emptiness is resolved
-    /// here, once, before `HomeFlowPlan` plans anything.
-    ///
-    /// The conditions are the same ones `section(for:)` applies; they are stated twice because the
-    /// alternative is a layout that has to build a view to find out it is empty.
-    private var renderableSections: [HomeSectionKind] {
-        viewModel.sections.filter { kind in
-            switch kind {
-            case .continueReading: viewModel.continueReading != nil
-            case .lastActivity: !viewModel.recentActivities.isEmpty
-            default: true
-            }
-        }
-    }
+    /// The arrangement, minus the sections that would draw nothing — `HomeViewModel`'s rule, so it
+    /// is decided where it can be tested and drawn from the same lists `section(for:)` draws.
+    private var renderableSections: [HomeSectionKind] { viewModel.renderableSections }
 
     /// Where a section is read, counting the date row as 0 and the hero as 1.
     private func readingPosition(of kind: HomeSectionKind) -> Int {
@@ -224,8 +208,10 @@ struct HomeView: View {
         case .lastActivity:
             // Absent, not empty. A user who has done none of the three sees no heading rather
             // than a heading with nothing under it — the same rule "continue reading" follows.
-            if !viewModel.recentActivities.isEmpty {
-                RecentActivitySection(items: viewModel.recentActivities, open: open)
+            // The *visible* list: the Quran chip is left out while Continue reading says the
+            // same thing (P7), and a history that was only the Quran then has nothing to show.
+            if !viewModel.visibleRecentActivities.isEmpty {
+                RecentActivitySection(items: viewModel.visibleRecentActivities, open: open)
             }
 
         case .islamicCalendar:
@@ -242,7 +228,7 @@ struct HomeView: View {
     private var nextPrayer: some View {
         switch viewModel.phase {
         case .loading:
-            PrayerHeroPlaceholder()
+            PrayerHeroPlaceholder(viewModel: viewModel)
 
         case .ready(let state):
             NextPrayerCard(viewModel: viewModel, state: state, open: showPrayerTimes)
@@ -301,47 +287,6 @@ nonisolated private struct HomeMeasure: Equatable {
     var hinge: HomeFlowPlan.Hinge?
 }
 
-/// Keeps the hero's blocks in place while local prayer computation finishes.
-private struct PrayerHeroPlaceholder: View {
-    @Environment(LocalizationManager.self) private var l10n
-    @Environment(\.homeWidthClass) private var widthClass
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xl) {
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
-                Text(l10n.string(.homeLocationFallback))
-                    .appFont(.callout)
-                Text(l10n.string(.prayerTimesLoading))
-                    .appFont(.display)
-                Text(l10n.string(.prayerTimesLoading))
-                    .appFont(.title2)
-            }
-            HStack(spacing: AppSpacing.sm) {
-                ForEach(0..<6, id: \.self) { _ in
-                    Text(l10n.string(.prayerTimesLoading))
-                        .appFont(.caption)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            Text(l10n.string(.prayerTimesLoading))
-                .appFont(.callout)
-        }
-        .redacted(reason: .placeholder)
-        .foregroundStyle(.white)
-        .padding(HomeCard<EmptyView>.padding(for: widthClass))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(
-            minHeight: widthClass == .wide
-                ? AppSpacing.xxxl * 6
-                : AppSpacing.xxxl * 7 + AppSpacing.xl,
-            alignment: .topLeading
-        )
-        .background { DayRampBackground(stop: DayRamp.stop(for: .fajr), showsGlow: false) }
-        .clipShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
-        .accessibilityLabel(l10n.string(.prayerTimesLoading))
-    }
-}
-
 #if DEBUG
 #Preview("Compact · English", traits: .fixedLayout(width: 390, height: 900)) {
     HomePreviewMatrix.variants(width: 390)
@@ -366,6 +311,12 @@ private struct PrayerHeroPlaceholder: View {
 }
 #Preview("After Isha", traits: .fixedLayout(width: 390, height: 900)) {
     HomePreviewMatrix.variants(width: 390, moment: .afterIsha)
+}
+#Preview("Loading", traits: .fixedLayout(width: 390, height: 900)) {
+    HomePreviewMatrix.variants(width: 390, moment: .loading)
+}
+#Preview("Loading · wide", traits: .fixedLayout(width: 1100, height: 900)) {
+    HomePreviewMatrix.variants(width: 1100, moment: .loading)
 }
 #Preview("Unavailable", traits: .fixedLayout(width: 390, height: 900)) {
     HomePreviewMatrix.variants(width: 390, moment: .unavailable)

@@ -112,6 +112,27 @@ final class HomeViewModel {
         return recentActivities.filter { $0.activity.kind != .quran }
     }
 
+    /// The arrangement, minus the sections that would draw nothing.
+    ///
+    /// Two sections are conditional on having something to say — Continue reading before anything
+    /// has been read, Recent activity before anything has been done. In one column an empty one
+    /// costs nothing, but beside another card it costs a hole, and an empty section as a child of
+    /// the flow would still be counted for pairing and dealing. So emptiness is resolved here,
+    /// once, before `HomeFlowPlan` plans anything.
+    ///
+    /// Recent activity is judged on `visibleRecentActivities`, the list it draws: with Continue
+    /// reading on screen, a history that is only the Quran leaves nothing, and the section goes
+    /// rather than leaving a heading over an empty row (REVIEW-R2 finding 1).
+    var renderableSections: [HomeSectionKind] {
+        sections.filter { kind in
+            switch kind {
+            case .continueReading: continueReading != nil
+            case .lastActivity: !visibleRecentActivities.isEmpty
+            default: true
+            }
+        }
+    }
+
     /// Where the reader stopped in the Quran, or `nil` if they have not started.
     ///
     /// The section is absent rather than empty when this is `nil`: a card that says "continue"
@@ -295,6 +316,11 @@ final class HomeViewModel {
         // Read here rather than in `start()` so the stack is in its final order on the first
         // frame. It is a synchronous read of `UserDefaults`, not a trip to a database.
         self.layout = getLayout()
+
+        // The meta row's second line ("Cairo time") with the Hijri date and for the same reason:
+        // it needs no computation that can fail, and resolving it only with the schedule made
+        // the loading hero one line shorter than the ready one for a place on another clock.
+        self.placeTimeCaptionName = captionName(for: prayerLocation(), zone: zone, at: instant)
     }
 
     /// Loads the day, then ticks until cancelled.

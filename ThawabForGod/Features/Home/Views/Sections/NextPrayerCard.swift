@@ -38,22 +38,60 @@ struct NextPrayerCard: View {
     /// Pushes today's prayer times.
     let open: () -> Void
 
+    /// Drawn as its own loading state: `PrayerHeroPlaceholder`. The same arrangement, redacted
+    /// and inert, so the two phases share one sizing rule rather than two that drift.
+    var isPlaceholder = false
+
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
     @Environment(\.homeWidthClass) private var widthClass
 
     var body: some View {
-        Button(action: open) {
-            hero
+        if isPlaceholder {
+            placeholderHero
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(l10n.string(.prayerTimesLoading))
+                .accessibilityIdentifier("home.nextPrayer.loading")
+        } else {
+            Button(action: open) {
+                hero
+            }
+            // The press feedback every tappable card on Home has (P4), so the hero reads as
+            // something that opens.
+            .buttonStyle(.homeCard)
+            .accessibilityHint(l10n.string(.todayPrayerTimesHint))
+            .accessibilityIdentifier("home.nextPrayer")
         }
-        // The press feedback every tappable card on Home has (P4), so the hero reads as
-        // something that opens.
-        .buttonStyle(.homeCard)
-        .accessibilityHint(l10n.string(.todayPrayerTimesHint))
-        .accessibilityIdentifier("home.nextPrayer")
+    }
+
+    /// Tonight's divisions. While loading the view model has none yet, so the placeholder draws
+    /// its own day's, reserving the room the ready card will most often need.
+    private var night: NightTimes? {
+        isPlaceholder ? state.schedule.night : viewModel.night
     }
 
     private var hero: some View {
+        onSurface(arrangement)
+    }
+
+    /// The loading hero. Sized by the real arrangement, laid out and hidden, with the redacted copy
+    /// drawn over it and clipped to it.
+    ///
+    /// Not simply `arrangement.redacted(reason:)`: redacted text is laid out as bars that ignore
+    /// the strip's line limit and shrinking, so the redacted card measured six points short at
+    /// compact and twenty-eight out at AX5 against the very same day undrawn. The hidden copy is
+    /// what keeps the height exact; the bars are only paint.
+    private var placeholderHero: some View {
+        onSurface(
+            arrangement
+                .hidden()
+                .overlay(alignment: .top) {
+                    arrangement.redacted(reason: .placeholder)
+                }
+        )
+    }
+
+    private var arrangement: some View {
         Group {
             switch HeroArrangement(widthClass: widthClass) {
             case .stacked: stacked
@@ -61,12 +99,17 @@ struct NextPrayerCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { DayRampSurface(viewModel: viewModel, state: state) }
-        .clipShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
-        .contentShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
-        // Everything inside the hero goes on reading `theme.textPrimary` and friends; what
-        // changes is which palette those names resolve to. See `Theme.onDayRamp`.
-        .environment(\.theme, theme.onDayRamp)
+    }
+
+    /// The ramp under the card, its shape, and the ramp's palette for everything on it.
+    private func onSurface(_ content: some View) -> some View {
+        content
+            .background { DayRampSurface(viewModel: viewModel, state: state) }
+            .clipShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
+            .contentShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
+            // Everything inside the hero goes on reading `theme.textPrimary` and friends; what
+            // changes is which palette those names resolve to. See `Theme.onDayRamp`.
+            .environment(\.theme, theme.onDayRamp)
     }
 
     /// The card's inner margin, by Home's width class — the same one every `HomeCard` uses.
@@ -106,7 +149,7 @@ struct NextPrayerCard: View {
             DayPrayerRow(state: state)
                 .padding(.horizontal, AppSpacing.sm)
 
-            if let night = viewModel.night {
+            if let night {
                 NightTimeChips(night: night, timeZone: state.timeZone)
                     .padding(.horizontal, padding)
             }
@@ -114,7 +157,7 @@ struct NextPrayerCard: View {
         .padding(.top, padding)
         // Less than the top without the night: the strip's tiles carry their own vertical inset,
         // so a full margin under them would leave an empty band.
-        .padding(.bottom, viewModel.night == nil ? AppSpacing.md : padding)
+        .padding(.bottom, night == nil ? AppSpacing.md : padding)
     }
 
     // MARK: Split (wide)
@@ -132,7 +175,7 @@ struct NextPrayerCard: View {
                 VStack(alignment: .leading, spacing: AppSpacing.md) {
                     DayPrayerRow(state: state, columns: 3)
 
-                    if let night = viewModel.night {
+                    if let night {
                         NightTimeChips(night: night, timeZone: state.timeZone)
                     }
                 }
@@ -143,6 +186,57 @@ struct NextPrayerCard: View {
         }
         .padding(padding)
     }
+}
+
+/// The hero while the day is being computed: the hero itself, drawn from a placeholder day and
+/// redacted (PLAN §3.8, T11).
+///
+/// **One sizing rule for both phases** (REVIEW-R2 finding 3). The placeholder this replaced was a
+/// stack of grey bars on fixed minimum heights, 288 points at wide and 360 elsewhere, which
+/// matched the ready card at no width in particular: at an accessibility size the ready card's
+/// 3 × 2 strip and stacked chips are far taller, and at wide the split hero is shorter. Drawing the
+/// same arrangement — meta row, headline, countdown, rail, six markers, the night — at the same
+/// width class and type size makes the two the same height by construction, and
+/// `PrayerHeroPlaceholderTests` measures it at compact, medium, wide and AX5.
+///
+/// What it cannot know before the computation finishes, and so does not reserve: a day with no
+/// computable night (a polar day, where the ready card is a chip row shorter), and after Isha the
+/// eyebrow's "tomorrow", which can wrap to a second line at the largest sizes. Both are rare, and
+/// both are a few points rather than a different card.
+struct PrayerHeroPlaceholder: View {
+    let viewModel: HomeViewModel
+
+    var body: some View {
+        NextPrayerCard(viewModel: viewModel, state: .placeholder, open: {}, isPlaceholder: true)
+    }
+}
+
+extension NextPrayerState {
+    /// A day shaped like any other, for `PrayerHeroPlaceholder`: six times, a night, and a next
+    /// prayer later today. Its words are redacted, so only its shape counts; the times are spread
+    /// as a real day's are so the strip's labels take a real day's widths.
+    static let placeholder: NextPrayerState = {
+        let zone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        let day = Date(timeIntervalSinceReferenceDate: 0)
+        func at(_ hours: Double) -> Date { day.addingTimeInterval(hours * 3_600) }
+
+        let hours: [(Prayer, Double)] = [
+            (.fajr, 4.8), (.sunrise, 6.2), (.dhuhr, 12.2), (.asr, 15.6), (.maghrib, 18.4), (.isha, 19.9),
+        ]
+        let times = hours.map { PrayerTime(prayer: $0.0, date: at($0.1)) }
+        let schedule = PrayerSchedule(
+            day: day,
+            times: times,
+            night: NightTimes(middleOfNight: at(23.9), lastThirdOfNight: at(25.7))
+        )
+        return NextPrayerState(
+            schedule: schedule,
+            currentPrayer: .sunrise,
+            upcoming: UpcomingPrayer(time: times[2], isTomorrow: false),
+            previous: nil,
+            timeZone: zone
+        )
+    }()
 }
 
 /// The hero's two arrangements. Split only at wide width — and since an accessibility size makes

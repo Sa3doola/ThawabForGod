@@ -60,6 +60,13 @@ enum OnboardingScreenshotMode {
 
     /// Two bookmarks, a reading position on page 50 (3:1, where Āl ʿImrān opens), and recent
     /// activity.
+    ///
+    /// **The order is a race being won on purpose.** This runs beside Home's first load, which
+    /// reads the reading position and then recent activity, once each. Home leaves the Quran chip
+    /// out while Continue reading is on screen, so a read that caught only the Quran's activity
+    /// drew no Recent activity at all — one launch in a few, which made the Home UI tests flaky.
+    /// So the reading position goes first, as it always did, and then the adhkar's activity ahead
+    /// of the Quran's: whichever of the two Home catches, the section it draws is the same.
     @MainActor
     private static func seed(_ container: AppContainer) async {
         container.quranUserData.setBookmarked(true, ayah: VerseReference(surah: 2, verse: 255))
@@ -68,10 +75,10 @@ enum OnboardingScreenshotMode {
         await container.quranUserData.flushReadingPosition()
 
         await container.recentActivity.record(RecentActivity(
-            kind: .quran, subject: "3:1", progressValue: 50, progressTotal: 604, occurredAt: instant
+            kind: .adhkar, subject: "morning", progressValue: 8, progressTotal: 24, occurredAt: instant
         ))
         await container.recentActivity.record(RecentActivity(
-            kind: .adhkar, subject: "morning", progressValue: 8, progressTotal: 24, occurredAt: instant
+            kind: .quran, subject: "3:1", progressValue: 50, progressTotal: 604, occurredAt: instant
         ))
     }
 }

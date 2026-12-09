@@ -45,6 +45,23 @@ final class HomeLayoutTests: XCTestCase {
         XCTAssertEqual(try app.homeSectionsInAccessibilityOrder(), HomeUITest.sectionOrder)
     }
 
+    // MARK: - Recent activity beside Continue reading
+
+    /// Screenshot mode has a reading position and two activities, the Quran's and the adhkar's.
+    /// Continue reading already says where the reader is in the Quran, so Recent activity carries
+    /// the adhkar alone (redesign P7, REVIEW-R2 finding 1) — at whatever width this device draws.
+    func testRecentActivityLeavesOutTheQuranBesideContinueReading() throws {
+        let app = HomeUITest.launch()
+        XCTAssertTrue(app.buttons["home.continueReading"].waitForExistence(timeout: 10), "Continue reading is not on Home")
+
+        let recent = app.homeSection("lastActivity")
+        let adhkar = recent.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Adhkar")).firstMatch
+        XCTAssertTrue(adhkar.waitForExistence(timeout: 10), "Recent activity has no adhkar chip")
+
+        let quran = recent.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Quran"))
+        XCTAssertEqual(quran.count, 0, "Recent activity repeats the Quran beside Continue reading")
+    }
+
     // MARK: - Rotation
 
     /// Rotating medium ↔ wide keeps the reader's place and does not restart the countdown.
