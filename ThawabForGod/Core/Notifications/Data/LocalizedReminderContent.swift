@@ -41,6 +41,20 @@ struct LocalizedReminderContent: ReminderContentProviding {
         )
     }
 
+    /// The language, the digits, and one fixed instant as the subtitle would print it.
+    ///
+    /// The printed time rather than `clockFormat`'s raw value, because `.system` defers to the
+    /// locale, whose hour cycle can be changed in the Settings app without relaunching this
+    /// process — and only the formatted string sees that.
+    var signature: String {
+        let probe = Date(timeIntervalSinceReferenceDate: 13 * 60 * 60 + 5 * 60)
+        return [
+            l10n.language.rawValue,
+            l10n.numberSystem.rawValue,
+            l10n.timeString(probe, in: .gmt)
+        ].joined(separator: "|")
+    }
+
     func windowEndContent() -> ReminderNoticeContent {
         ReminderNoticeContent(
             title: l10n.string(.reminderWindowEndTitle),

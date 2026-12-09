@@ -45,6 +45,7 @@ struct UserNotificationServiceTests {
         let center: FakeNotificationCenter
         let inputs: StubReminderInputs
         let artwork: StubReminderArtwork
+        let content: StubReminderContent
     }
 
     private func makeContext(
@@ -61,6 +62,7 @@ struct UserNotificationServiceTests {
             PrayerTimeFixtures.calendar.date(byAdding: .day, value: $0, to: firstDay)
         }
         let instant = now ?? firstDay
+        let content = StubReminderContent()
 
         let service = UserNotificationService(
             center: center,
@@ -68,14 +70,14 @@ struct UserNotificationServiceTests {
                 repository: PrayerTimeFixtures.repository(days: dates),
                 timeZone: .gmt
             ),
-            content: StubReminderContent(),
+            content: content,
             inputs: inputs,
             artwork: artwork,
             timeZone: .gmt,
             now: { instant }
         )
 
-        return Context(service: service, center: center, inputs: inputs, artwork: artwork)
+        return Context(service: service, center: center, inputs: inputs, artwork: artwork, content: content)
     }
 
     // MARK: Permission
@@ -150,7 +152,7 @@ struct UserNotificationServiceTests {
     }
 
     /// Clear then refill, in that order, so a stale window is never left alongside a fresh one:
-    /// the second refresh removes exactly what the first scheduled.
+    /// a refill after a change removes exactly what the first scheduled.
     @Test func refreshingClearsBeforeItRefills() async {
         let context = makeContext()
 
@@ -158,6 +160,11 @@ struct UserNotificationServiceTests {
         let first = await context.center.pendingRequestIdentifiers()
         #expect(context.center.removedIdentifiers.isEmpty)
 
+        context.inputs.inputs = ReminderInputs(
+            coordinates: .makkah,
+            config: CalculationConfig(method: .egyptian, madhab: .shafi),
+            enabledPrayers: Set(Prayer.remindable)
+        )
         await context.service.refreshSchedule()
 
         #expect(context.center.removedIdentifiers.sorted() == first)
@@ -461,8 +468,10 @@ struct UserNotificationServiceTests {
         await service.refreshSchedule()
         let before = try #require(center.pending[ReminderIdentifier.windowEnd]?.trigger.flatMap(firingDate(of:)))
 
+        // A new day is a new window, however little else changed — this is what a background
+        // run relies on to extend it.
         clock.advance(by: 24 * 60 * 60)
-        await service.refreshSchedule()
+        #expect(await service.refreshSchedule() == .rescheduled)
         let after = try #require(center.pending[ReminderIdentifier.windowEnd]?.trigger.flatMap(firingDate(of:)))
 
         #expect(after == before.addingTimeInterval(24 * 60 * 60))
@@ -476,6 +485,144 @@ struct UserNotificationServiceTests {
         await context.service.refreshSchedule()
 
         #expect(context.center.pending[ReminderIdentifier.windowEnd] == nil)
+    }
+
+    // MARK: Skipping a refill that would change nothing
+
+    /// The first refill of a process is always a whole one, and says so — there is nothing to
+    /// compare it with, and whatever is pending may have been left by another build.
+    @Test func theFirstRefreshIsAFullRebuild() async {
+        let context = makeContext()
+
+        #expect(await context.service.refreshSchedule() == .rebuilt)
+        #expect(context.center.addedIdentifiers.count == 36)
+    }
+
+    /// The case the fingerprint exists for: a return to the foreground with nothing changed. No
+    /// request is removed, none is added, and no picture is copied for one.
+    @Test func unchangedInputsLeaveThePendingWindowAlone() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+        let before = context.center.pending.keys.sorted()
+        let artworkAsked = context.artwork.requestedPrayers.count
+        context.center.clearHistory()
+
+        let outcome = await context.service.refreshSchedule()
+
+        #expect(outcome == .unchanged)
+        #expect(context.center.removedIdentifiers.isEmpty)
+        #expect(context.center.addedIdentifiers.isEmpty)
+        #expect(context.artwork.requestedPrayers.count == artworkAsked)
+        #expect(context.center.pending.keys.sorted() == before)
+    }
+
+    /// The system can drop a request on its own. Nothing changed, so the window is not rebuilt —
+    /// but the one request that went missing is put back, and nothing else is touched.
+    @Test func aLostRequestIsTheOnlyOneAddedBack() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+        context.center.lose("prayer-reminder.2026-06-17.asr")
+        context.center.clearHistory()
+
+        let outcome = await context.service.refreshSchedule()
+
+        #expect(outcome == .unchanged)
+        #expect(context.center.addedIdentifiers == ["prayer-reminder.2026-06-17.asr"])
+        #expect(context.center.removedIdentifiers.isEmpty)
+        #expect(context.center.pending.count == 36)
+    }
+
+    /// The window-ending notice is a request like any other: lost, it comes back on its own.
+    @Test func aLostNoticeIsAddedBack() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+        context.center.lose(ReminderIdentifier.windowEnd)
+        context.center.clearHistory()
+
+        await context.service.refreshSchedule()
+
+        #expect(context.center.addedIdentifiers == [ReminderIdentifier.windowEnd])
+    }
+
+    /// A change of *when* — here the method — refills the whole window, and is reported as a
+    /// schedule change rather than a rebuild, so only the prayer widgets are reloaded.
+    @Test func aChangedScheduleInputRefillsInFull() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+        context.center.clearHistory()
+
+        context.inputs.inputs = ReminderInputs(
+            coordinates: .makkah,
+            config: CalculationConfig(method: .egyptian, madhab: .shafi),
+            enabledPrayers: Set(Prayer.remindable)
+        )
+        let outcome = await context.service.refreshSchedule()
+
+        #expect(outcome == .rescheduled)
+        #expect(context.center.removedIdentifiers.count == 36)
+        #expect(context.center.addedIdentifiers.count == 36)
+    }
+
+    /// How a reminder is worded and drawn is part of the fingerprint too, and reported as a
+    /// rebuild: the language, digits and accent are read by every widget, not only the prayers'.
+    @Test func changedWordsOrArtworkRefillAndReportARebuild() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+
+        context.content.signature = "ar|arab|١:٠٥ م"
+        #expect(await context.service.refreshSchedule() == .rebuilt)
+
+        context.artwork.signature = "sand"
+        context.center.clearHistory()
+        #expect(await context.service.refreshSchedule() == .rebuilt)
+        #expect(context.center.addedIdentifiers.count == 36)
+    }
+
+    /// A fix that wanders by tens of metres is the same place; a move across town is not.
+    @Test func positionJitterIsNotAChange() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+        let makkah = Coordinates.makkah
+
+        context.inputs.inputs = ReminderInputs(
+            coordinates: Coordinates(latitude: makkah.latitude + 0.0003, longitude: makkah.longitude - 0.0003),
+            config: .default,
+            enabledPrayers: Set(Prayer.remindable)
+        )
+        #expect(await context.service.refreshSchedule() == .unchanged)
+
+        context.inputs.inputs = ReminderInputs(
+            coordinates: Coordinates(latitude: makkah.latitude + 0.2, longitude: makkah.longitude),
+            config: .default,
+            enabledPrayers: Set(Prayer.remindable)
+        )
+        #expect(await context.service.refreshSchedule() == .rescheduled)
+    }
+
+    /// `cancelAll()` empties the window, so the refresh after it cannot be skipped as unchanged.
+    @Test func aRefreshAfterCancellingRefillsInFull() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+        await context.service.cancelAll()
+        context.center.clearHistory()
+
+        #expect(await context.service.refreshSchedule() == .rebuilt)
+        #expect(context.center.pending.count == 36)
+    }
+
+    /// Permission taken away and given back: the refresh in between clears, and the one after it
+    /// refills, rather than trusting a fingerprint for a window that is no longer there.
+    @Test func aRevokedPermissionForgetsTheLastFill() async {
+        let context = makeContext()
+        await context.service.refreshSchedule()
+
+        context.center.status = .denied
+        #expect(await context.service.refreshSchedule() == .rebuilt)
+        #expect(context.center.pending.isEmpty)
+
+        context.center.status = .authorized
+        #expect(await context.service.refreshSchedule() == .rebuilt)
+        #expect(context.center.pending.count == 36)
     }
 
     /// The pending prayer reminders, without the window-ending notice.

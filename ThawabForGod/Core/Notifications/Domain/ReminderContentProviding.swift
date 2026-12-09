@@ -67,4 +67,9 @@ protocol ReminderContentProviding {
     /// "Prayer reminders paused. Open Noor to keep them coming." Baked at scheduling time, like
     /// every banner, so it is in the language of the refresh that scheduled it.
     func windowEndContent() -> ReminderNoticeContent
+
+    /// Everything the words depend on beyond the reminder itself — the language, the digits and
+    /// the clock — as one comparable value. Part of `ReminderFingerprint`: a refill is skipped
+    /// only when this has not moved, so anything that changes a banner's text must change it.
+    var signature: String { get }
 }

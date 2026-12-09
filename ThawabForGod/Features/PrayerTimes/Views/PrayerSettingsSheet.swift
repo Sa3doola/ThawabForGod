@@ -343,7 +343,7 @@ private enum PrayerSettingsSheetPreview {
         init(status: NotificationAuthorization) { self.status = status }
         func authorizationStatus() async -> NotificationAuthorization { status }
         func requestAuthorization() async -> NotificationAuthorization { status }
-        func refreshSchedule() async {}
+        func refreshSchedule() async -> ReminderRefreshOutcome { .unchanged }
         func cancelAll() async {}
     }
 }

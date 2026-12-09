@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// The prayer's symbol on the prayer's own light, as a PNG a notification can carry.
+/// The prayer's symbol on the prayer's own light, as a JPEG a notification can carry.
 ///
 /// A collapsed banner cannot be drawn by this app — iOS renders it, and the only thing it will
 /// take from us beyond three lines of text is one attachment, shown as a thumbnail on the trailing
@@ -13,7 +13,7 @@ import SwiftUI
 /// something: the symbol identifies the prayer at a glance, and the `DayRamp` stop behind it puts
 /// Fajr's blue and Maghrib's rose on the screen at the hour they belong to.
 ///
-/// **Rendered, not bundled.** Six static PNGs would be six files that do not know the reader's
+/// **Rendered, not bundled.** Six static images would be six files that do not know the reader's
 /// accent, and would have to be redrawn by hand every time the ramp moves. `ImageRenderer` over
 /// the same `DayRampBackground` the widget and the Home card use means there is one drawing of a
 /// prayer's light in this project, not three.
@@ -29,14 +29,32 @@ import SwiftUI
 /// returns a fresh copy in the temporary directory; the cheap half repeats and the expensive half
 /// does not.
 @MainActor
-struct ReminderArtwork: ReminderArtworkProviding {
+final class ReminderArtwork: ReminderArtworkProviding {
 
     private let settingsStore: any SettingsStore
     private let fileManager: FileManager
 
-    /// 256 points at 3× is a 768-pixel square — larger than any banner thumbnail iOS draws, and
-    /// small enough that five of them cost nothing to keep.
+    /// The size the tile is *laid out* at, in points. The lattice behind the symbol is drawn at a
+    /// fixed pitch (`DayRampBackground`), so this is what decides how many cells the thumbnail
+    /// shows, and it stays where the design put it whatever size the file is written at.
     private let side: CGFloat = 256
+
+    /// The size the tile is *written* at, in pixels: 64 points at 3×.
+    ///
+    /// A banner draws its thumbnail at under forty points, so this leaves headroom for the larger
+    /// renditions — a Mac's notification, a mirrored one on a watch — without paying for a picture
+    /// nobody sees. It used to be the whole 256-point layout at 3×, a 768-pixel PNG of about
+    /// 750 KB, copied once per reminder: a refill wrote some twenty-five megabytes to show
+    /// thirty-five thumbnails.
+    private static let pixels: CGFloat = 192
+
+    /// Part of the cache's path. Bump it whenever the drawing or its encoding changes, so the
+    /// files written by an earlier build are swept rather than served — see `cacheDirectory`.
+    private static let version = "v2"
+
+    /// Resolved once per process: the container lookup and the directory check are file-system
+    /// round trips that answer the same way every time.
+    private var directory: URL??
 
     init(settingsStore: any SettingsStore, fileManager: FileManager = .default) {
         self.settingsStore = settingsStore
@@ -47,6 +65,10 @@ struct ReminderArtwork: ReminderArtworkProviding {
         guard let cached = cachedImage(for: prayer) else { return nil }
 
         return copyForAttachment(cached)
+    }
+
+    var signature: String {
+        "\(accent.rawValue)-\(Self.version)"
     }
 
     // MARK: The cache
@@ -60,11 +82,11 @@ struct ReminderArtwork: ReminderArtworkProviding {
     ///
     /// Keyed on the accent as well as the prayer, so changing the accent does not silently go on
     /// serving the old one — and so the stale files of an accent the reader has moved off are
-    /// five small PNGs rather than a leak worth managing.
+    /// five small JPEGs rather than a leak worth managing.
     private func cachedImage(for prayer: Prayer) -> URL? {
         guard let directory = cacheDirectory() else { return nil }
 
-        let url = directory.appendingPathComponent("\(prayer.rawValue)-\(accent.rawValue).png")
+        let url = directory.appendingPathComponent("\(prayer.rawValue)-\(accent.rawValue).jpg")
 
         if fileManager.fileExists(atPath: url.path) { return url }
 
@@ -76,14 +98,32 @@ struct ReminderArtwork: ReminderArtworkProviding {
     /// Inside the App Group rather than the app's own Caches, so the container is the same one
     /// every other shared thing lives in and there is one place to look when a stale image is
     /// being served.
+    ///
+    /// One folder per `version`, and on first use every other entry beside it goes: the
+    /// 768-pixel PNGs of the first version are three-quarters of a megabyte each, and nothing
+    /// would ever read them again.
     private func cacheDirectory() -> URL? {
+        if let directory { return directory }
+
+        let resolved = resolveCacheDirectory()
+        directory = .some(resolved)
+        return resolved
+    }
+
+    private func resolveCacheDirectory() -> URL? {
         guard let container = fileManager.containerURL(
             forSecurityApplicationGroupIdentifier: SharedDefaults.groupIdentifier
         ) else {
             return nil
         }
 
-        let directory = container.appendingPathComponent("ReminderArtwork", isDirectory: true)
+        let root = container.appendingPathComponent("ReminderArtwork", isDirectory: true)
+        let directory = root.appendingPathComponent(Self.version, isDirectory: true)
+
+        let stale = (try? fileManager.contentsOfDirectory(atPath: root.path)) ?? []
+        for name in stale where name != Self.version {
+            try? fileManager.removeItem(at: root.appendingPathComponent(name))
+        }
 
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
 
@@ -92,12 +132,16 @@ struct ReminderArtwork: ReminderArtworkProviding {
 
     // MARK: Drawing
 
+    /// JPEG rather than PNG. The tile is opaque edge to edge — the ramp fills it — so there is no
+    /// transparency for PNG to keep, and a gradient is exactly what JPEG is good at: a fraction
+    /// of the size at a quality nobody can tell apart at thumbnail size.
+    /// `UNNotificationAttachment` takes JPEG, and reads the type from the file's extension.
     private func render(_ prayer: Prayer) -> Data? {
         let renderer = ImageRenderer(content: ArtworkTile(prayer: prayer, accent: accent, side: side))
 
-        // The banner shows this at a fraction of its size, so it is drawn at 3× and left to be
-        // scaled down rather than rendered per device.
-        renderer.scale = 3
+        // Laid out at `side` points and written at `pixels`: the scale is the ratio, so the
+        // drawing is the designed one, only sampled more coarsely.
+        renderer.scale = Self.pixels / side
 
         #if os(macOS)
         guard let image = renderer.nsImage,
@@ -106,11 +150,13 @@ struct ReminderArtwork: ReminderArtworkProviding {
             return nil
         }
 
-        return bitmap.representation(using: .png, properties: [:])
+        return bitmap.representation(using: .jpeg, properties: [.compressionFactor: Self.quality])
         #else
-        return renderer.uiImage?.pngData()
+        return renderer.uiImage?.jpegData(compressionQuality: Self.quality)
         #endif
     }
+
+    private static let quality: CGFloat = 0.85
 
     /// A fresh file for the caller to hand to `UNNotificationAttachment`, which will take it.
     ///
@@ -118,7 +164,7 @@ struct ReminderArtwork: ReminderArtworkProviding {
     /// second one finding the first one's file already there would be a race for a picture.
     private func copyForAttachment(_ source: URL) -> URL? {
         let destination = fileManager.temporaryDirectory
-            .appendingPathComponent("reminder-\(UUID().uuidString).png")
+            .appendingPathComponent("reminder-\(UUID().uuidString).jpg")
 
         do {
             try fileManager.copyItem(at: source, to: destination)

@@ -79,7 +79,7 @@ final class UserNotificationService: NotificationService {
     // MARK: Scheduling
 
     /// The most recent refresh, so the next one can wait for it.
-    private var lastRefresh: Task<Void, Never>?
+    private var lastRefresh: Task<ReminderRefreshOutcome, Never>?
 
     /// One refresh at a time, in the order they were asked for.
     ///
@@ -88,17 +88,22 @@ final class UserNotificationService: NotificationService {
     /// `cancelAll()`. Identifiers are stable and `add` replaces, so the stale plan's times then
     /// overwrote the fresh ones. Chaining makes the newest request both the last to start and the
     /// last to finish, and it reads its inputs only once the earlier run is done.
-    func refreshSchedule() async {
+    @discardableResult
+    func refreshSchedule() async -> ReminderRefreshOutcome {
         let previous = lastRefresh
         let run = Task {
-            await previous?.value
-            await performRefresh()
+            _ = await previous?.value
+            return await performRefresh()
         }
         lastRefresh = run
-        await run.value
+        return await run.value
     }
 
-    private func performRefresh() async {
+    /// What the window pending right now was last filled from, or `nil` when this process has not
+    /// filled it — or has since cleared it. See `ReminderFingerprint`.
+    private var lastFilled: ReminderFingerprint?
+
+    private func performRefresh() async -> ReminderRefreshOutcome {
         // Idempotent, and free. Registering here rather than from a trigger of its own is the
         // same call `refillReminders()` makes about widget reloads: a second launch-time trigger
         // would be a second thing to keep in step, and the failure when the two drifted would be
@@ -110,22 +115,23 @@ final class UserNotificationService: NotificationService {
             // Permission can be taken away in the Settings app between launches. Clearing here
             // means the pending window does not sit there waiting for it to come back.
             await cancelAll()
-            return
+            return .rebuilt
         }
 
         let inputs = await inputs.currentInputs()
 
         guard let coordinates = inputs.coordinates else {
             await cancelAll()
-            return
+            return .rebuilt
         }
 
         // Planned before anything is cleared, so a failure to compute leaves the existing
         // window in place rather than replacing it with nothing.
         // A manual place is planned in its own zone; an automatic one in the planner's.
+        let instant = now()
         let reminders = if let timeZone = inputs.timeZone {
             planner.reminders(
-                from: now(),
+                from: instant,
                 coordinates: coordinates,
                 config: inputs.config,
                 enabled: inputs.enabledPrayers,
@@ -133,17 +139,48 @@ final class UserNotificationService: NotificationService {
             )
         } else {
             planner.reminders(
-                from: now(),
+                from: instant,
                 coordinates: coordinates,
                 config: inputs.config,
                 enabled: inputs.enabledPrayers
             )
         }
 
+        let fingerprint = ReminderFingerprint(
+            coordinates: coordinates,
+            inputs: inputs,
+            now: instant,
+            deviceTimeZone: calendar.timeZone,
+            words: content.signature,
+            artwork: artwork.signature
+        )
+        let outcome = ReminderRefreshOutcome(from: lastFilled, to: fingerprint)
+        let windowEnd = PrayerReminderPlanner.windowEnd(after: reminders)
+
+        // The window pending is the one this plan would write. The reminders that have fired
+        // since are gone from both, so what is left to do is put back anything the system has
+        // dropped — usually nothing, and never the thirty-five copies of a picture a refill costs.
+        if outcome == .unchanged {
+            let pending = Set(await center.pendingRequestIdentifiers())
+            await add(
+                reminders.filter { !pending.contains($0.id) },
+                windowEnd: pending.contains(ReminderIdentifier.windowEnd) ? nil : windowEnd
+            )
+            return outcome
+        }
+
         // Everything this slice owns goes, so a prayer switched off since the last refresh loses
         // its pending reminders rather than keeping them until they fire.
         await cancelAll()
+        await add(reminders, windowEnd: windowEnd)
 
+        // After the adds, so a refill that never finished is not taken for one that did. A
+        // request the system refused is not pending, and the next refresh adds it back.
+        lastFilled = fingerprint
+        return outcome
+    }
+
+    private func add(_ reminders: [PrayerReminder], windowEnd: Date?) async {
         // Sequentially, and deliberately: these are handoffs to the system rather than work
         // this thread does, thirty-five of them cost nothing worth parallelising, and doing them
         // in order keeps the failure of one from being interleaved with the rest.
@@ -154,7 +191,7 @@ final class UserNotificationService: NotificationService {
 
         // Last, and after the last reminder: the notice for a reader whose window is never
         // refilled. See `PrayerReminderPlanner.windowEnd(after:)`.
-        if let windowEnd = PrayerReminderPlanner.windowEnd(after: reminders) {
+        if let windowEnd {
             try? await center.add(windowEndRequest(at: windowEnd))
         }
     }
@@ -162,6 +199,9 @@ final class UserNotificationService: NotificationService {
     /// Removes the pending reminders and the window-ending notice, by identifier, and leaves
     /// anything else the app has pending where it is (PLAN §3.4).
     func cancelAll() async {
+        // Whatever happens below, the pending window is no longer the one last filled.
+        lastFilled = nil
+
         let owned = await center.pendingRequestIdentifiers().filter(ReminderIdentifier.isOwned)
         guard !owned.isEmpty else { return }
 

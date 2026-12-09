@@ -13,7 +13,7 @@ import WidgetKit
 /// only ever be a worse copy of another one is not worth the row it takes up.
 struct AllPrayersWidget: Widget {
 
-    private let kind = "AllPrayersWidget"
+    private let kind = PrayerWidgetKind.allPrayers
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: NextPrayerProvider()) { entry in

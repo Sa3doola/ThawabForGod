@@ -522,7 +522,7 @@ private final class StepNotificationService: NotificationService {
     func requestAuthorization() async -> NotificationAuthorization { .authorized }
     func cancelAll() async {}
 
-    func refreshSchedule() async {
+    func refreshSchedule() async -> ReminderRefreshOutcome {
         log.append("reminders")
         // What the real service would plan from: the store as it is when the run starts.
         methodsSeen.append(store.effectiveCalculationConfig().method)
@@ -531,6 +531,9 @@ private final class StepNotificationService: NotificationService {
             pauseNextRun = false
             await withCheckedContinuation { gate = $0 }
         }
+
+        // The coarsest answer, so the refresher reloads every widget as these tests expect.
+        return .rebuilt
     }
 
     func release() {

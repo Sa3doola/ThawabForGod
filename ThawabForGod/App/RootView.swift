@@ -28,6 +28,8 @@ struct RootView: View {
 
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var foregroundReturn = ForegroundReturn.current
+
     var body: some View {
         #if DEBUG
         // `-onboardingFocusEditor <screenshot>`: a developer screen in place of the app, for
@@ -63,9 +65,10 @@ struct RootView: View {
                 await container.prayerTimesRefresher.refresh()
             }
             // And on every return to the foreground, which is what keeps the window from running
-            // dry between launches.
+            // dry between launches. A return, not every arrival at `.active` — see
+            // `ForegroundReturn` for which is which, and why the Mac counts differently.
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .active else { return }
+                guard foregroundReturn.observe(phase) else { return }
                 Task { await container.prayerTimesRefresher.refresh() }
                 // A new day means a new ayah of the day for the Quran widgets.
                 Task { await container.quranWidgetPublisher.publish() }
