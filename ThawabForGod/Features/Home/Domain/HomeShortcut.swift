@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// The features Home can offer as a one-tap circle.
+/// The features Home can offer as a one-tap tile.
 ///
 /// A separate collection from `HomeSectionKind` rather than more cases on it, because the two
 /// are ordered and toggled independently: the shortcuts section is one row of the layout, and
@@ -74,7 +74,7 @@ nonisolated enum HomeShortcut: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// The label under the circle.
+    /// The label under the glyph.
     ///
     /// Reused from the screens themselves wherever those names already stand alone — the tasbih,
     /// the Qibla, the 99 names. The adhkar chapter is the exception and gets a label of its own:
@@ -91,7 +91,19 @@ nonisolated enum HomeShortcut: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// The SF Symbol inside the circle. A plain string, so naming it here costs Domain no
+    /// How much of the accent this shortcut's tile is washed with (Addendum A, T17).
+    ///
+    /// Cycled `faint, soft, strong` in **declaration order**, never by where the tile lands in the
+    /// grid: reordering or hiding shortcuts must never recolour one. The cost is that two tiles on
+    /// the same step can end up side by side after a reorder, which is accepted because the tint
+    /// carries no meaning (D8).
+    var tint: AppGlassTint {
+        let steps: [AppGlassTint] = [.faint, .soft, .strong]
+        let index = Self.allCases.firstIndex(of: self) ?? 0
+        return steps[index % steps.count]
+    }
+
+    /// The SF Symbol on the tile. A plain string, so naming it here costs Domain no
     /// import — the same trade `Prayer.symbol` and `AppTab.symbol` make.
     var symbol: String {
         switch self {

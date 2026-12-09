@@ -8,8 +8,8 @@ import SwiftUI // HomeCard is generic over a View; `EmptyView` fills the paramet
 import Testing
 @testable import ThawabForGod
 
-/// The two rules Home's card chrome is made of, as numbers: how far a card's content sits from its
-/// edge at each width class, and what a press does to it.
+/// The rules Home's card chrome is made of: how far a card's content sits from its edge at each
+/// width class, what it is drawn on, and what a press does to it.
 struct HomeCardTests {
 
     // MARK: Padding
@@ -27,6 +27,20 @@ struct HomeCardTests {
     @Test func paddingNeverShrinksAsTheClassWidens() {
         let paddings = HomeWidthClass.allCases.map(HomeCard<EmptyView>.padding(for:))
         #expect(paddings == paddings.sorted())
+    }
+
+    // MARK: Surface
+
+    /// Solid unless asked: every card that predates the glass — the Moon and occasions card among
+    /// them (D9) — keeps D4's surface without a change at its call site.
+    @MainActor @Test func aCardIsSolidUnlessItAsks() {
+        #expect(HomeCard { EmptyView() }.surface == .solid)
+        #expect(HomeCard(action: {}) { EmptyView() }.surface == .solid)
+    }
+
+    @MainActor @Test func aCardKeepsTheGlassItAskedFor() {
+        #expect(HomeCard(surface: .glass(.soft), action: {}) { EmptyView() }.surface == .glass(.soft))
+        #expect(HomeCard(surface: .glass(.faint)) { EmptyView() }.surface == .glass(.faint))
     }
 
     // MARK: Press

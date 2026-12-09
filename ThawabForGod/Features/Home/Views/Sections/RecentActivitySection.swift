@@ -22,6 +22,10 @@ import SwiftUI
 /// - **Medium:** the chips as an equal grid when all of them fit, and the bleeding scroller only
 ///   when they do not. Two or three chips in a scroller with nothing to scroll looked broken.
 /// - **Wide:** a vertical list in a half-width card, a row per activity.
+///
+/// **On glass** (Addendum A, T18): each chip and each medium grid cell is its own surface at the
+/// faint step; at wide the one list card is glass and its rows are not, because glass inside
+/// glass is a smear. Progress is a ring with the count beside it (`ActivityProgressRing`).
 struct RecentActivitySection: View {
     let items: [HomeViewModel.RecentActivityItem]
     let open: (AppRoute) -> Void
@@ -67,11 +71,13 @@ private struct RecentActivityScroller: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             // `.top` so the labels line up; the chips themselves stretch to match — see
-            // `RecentActivityChip`'s frame.
-            HStack(alignment: .top, spacing: AppSpacing.md) {
-                ForEach(items) { item in
-                    RecentActivityChip(item: item, open: open)
-                        .frame(width: chipWidth)
+            // `RecentActivityChip`'s frame. One glass effect for the row, not one per chip.
+            AppGlassGroup(spacing: AppSpacing.md) {
+                HStack(alignment: .top, spacing: AppSpacing.md) {
+                    ForEach(items) { item in
+                        RecentActivityChip(item: item, open: open)
+                            .frame(width: chipWidth)
+                    }
                 }
             }
             // Room for the chips' hairlines at the top and bottom edge of the scroll view.
@@ -94,17 +100,19 @@ private struct RecentActivityGrid: View {
     @ScaledMetric private var chipWidth: CGFloat = 168
 
     var body: some View {
-        HStack(alignment: .top, spacing: AppSpacing.md) {
-            ForEach(items) { item in
-                RecentActivityChip(item: item, open: open)
-                    .frame(minWidth: chipWidth, idealWidth: chipWidth, maxWidth: .infinity)
+        AppGlassGroup(spacing: AppSpacing.md) {
+            HStack(alignment: .top, spacing: AppSpacing.md) {
+                ForEach(items) { item in
+                    RecentActivityChip(item: item, open: open)
+                        .frame(minWidth: chipWidth, idealWidth: chipWidth, maxWidth: .infinity)
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// A row per activity in one card, for the half-width column at wide.
+/// A row per activity in one glass card, for the half-width column at wide. The rows are plain.
 private struct RecentActivityList: View {
     let items: [HomeViewModel.RecentActivityItem]
     let open: (AppRoute) -> Void
@@ -112,7 +120,7 @@ private struct RecentActivityList: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HomeCard {
+        HomeCard(surface: .glass(.faint)) {
             VStack(alignment: .leading, spacing: AppSpacing.md) {
                 ForEach(items) { item in
                     RecentActivityRow(item: item, open: open)
@@ -130,7 +138,7 @@ private struct RecentActivityList: View {
 
 // MARK: - One activity
 
-/// A chip: what it was, where it got to, and a bar for how far.
+/// A chip: what it was, where it got to, and a ring for how far.
 private struct RecentActivityChip: View {
     let item: HomeViewModel.RecentActivityItem
     let open: (AppRoute) -> Void
@@ -148,12 +156,13 @@ private struct RecentActivityChip: View {
                 // `HStack` grows each one to the tallest, which keeps the row a row rather than a
                 // skyline.
                 .frame(maxHeight: .infinity, alignment: .topLeading)
-                .appCard()
+                .homeCardSurface(.glass(.faint))
                 .contentShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
         }
         .buttonStyle(.homeCard)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .recentActivityValue(item)
     }
 }
 
@@ -183,15 +192,21 @@ private struct RecentActivityRow: View {
         .buttonStyle(.homeCard)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .recentActivityValue(item)
     }
 }
 
-/// The words and the bar, shared by the chip and the row.
+/// The words and the ring, shared by the chip and the row.
+///
+/// **The count is said once** (P7). For the counted kinds — the adhkar and the tasbih — it sits
+/// beside the ring and the place line carries the subject alone; the Quran keeps its verse line,
+/// and its ring stands without a count, since "1 of 7" beside "Verse 1" would say the verse twice.
 private struct RecentActivityDetails: View {
     let item: HomeViewModel.RecentActivityItem
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
@@ -204,44 +219,98 @@ private struct RecentActivityDetails: View {
             }
             .foregroundStyle(theme.textSecondary)
 
-            Text(place)
-                .appFont(.subheadline, weight: .medium)
-                .foregroundStyle(theme.textPrimary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
+            if let place {
+                Text(place)
+                    .appFont(.subheadline, weight: .medium)
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
 
-            if let fraction = item.activity.fraction {
-                ProgressView(value: fraction)
-                    .progressViewStyle(.linear)
-                    .tint(theme.accent)
+            if item.activity.fraction != nil {
+                progress
             }
         }
     }
 
-    /// The one line that says where this got to.
+    /// The ring and, for a counted kind, the count beside it — stacked at an accessibility size,
+    /// where the two side by side would squeeze the digits.
+    @ViewBuilder
+    private var progress: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpacing.xs))
+            : AnyLayout(HStackLayout(spacing: AppSpacing.sm))
+
+        layout {
+            ActivityProgressRing(value: item.activity.progressValue, total: item.activity.progressTotal)
+
+            if Self.showsCount(item.activity.kind) {
+                Text(ActivityProgressRing.accessibilityValue(
+                    value: item.activity.progressValue,
+                    total: item.activity.progressTotal,
+                    l10n: l10n
+                ))
+                .appFont(.footnote, weight: .medium)
+                .monospacedDigit()
+                .foregroundStyle(theme.textSecondary)
+                // The card's value already says it; the label must not say it again.
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Whether the count is drawn beside the ring: for the counted kinds, not for the Quran,
+    /// whose verse line already says where the reader is.
+    static func showsCount(_ kind: ActivityKind) -> Bool {
+        switch kind {
+        case .quran: false
+        case .adhkar, .tasbih: true
+        }
+    }
+
+    /// The one line that says where this got to, or `nil` for a counted kind with no subject —
+    /// its count is beside the ring, and a line repeating it would say it twice.
     ///
     /// Assembled from parts rather than stored as a sentence: the name comes from the corpus, the
     /// numbers go through the digit formatter, and both are resolved now rather than when the
     /// activity was recorded. Joined by `homeActivityPlace` rather than interpolation (P19), so
     /// each language decides how the two halves sit.
-    private var place: String {
-        let detail: String = switch item.activity.kind {
+    private var place: String? {
+        switch item.activity.kind {
         case .quran:
-            "\(l10n.string(.quranVerseLabel)) \(l10n.string(item.activity.progressValue, grouped: false))"
+            let verse = "\(l10n.string(.quranVerseLabel)) \(l10n.string(item.activity.progressValue, grouped: false))"
+            guard let subject = item.subject else { return verse }
+            return l10n.string(.homeActivityPlace, subject, verse)
         case .adhkar, .tasbih:
-            counted
+            return item.subject
         }
-
-        guard let subject = item.subject else { return detail }
-        return l10n.string(.homeActivityPlace, subject, detail)
     }
+}
 
-    /// `7 / 28` in English and `٧ من ٢٨` in Arabic, in the user's digits and isolated from the
-    /// paragraph's direction.
-    private var counted: String {
-        let value = l10n.string(item.activity.progressValue, grouped: false)
-        let total = l10n.string(item.activity.progressTotal, grouped: false)
-        return l10n.string(.activityProgress, value, total)
+private extension View {
+    /// The card's accessibility value: "10 of 34", read after the kind and the subject. Set on the
+    /// combined element so it is said once, whatever its children contribute.
+    @ViewBuilder
+    func recentActivityValue(_ item: HomeViewModel.RecentActivityItem) -> some View {
+        if item.activity.fraction != nil {
+            modifier(RecentActivityValue(item: item))
+        } else {
+            self
+        }
+    }
+}
+
+private struct RecentActivityValue: ViewModifier {
+    let item: HomeViewModel.RecentActivityItem
+
+    @Environment(LocalizationManager.self) private var l10n
+
+    func body(content: Content) -> some View {
+        content.accessibilityValue(ActivityProgressRing.accessibilityValue(
+            value: item.activity.progressValue,
+            total: item.activity.progressTotal,
+            l10n: l10n
+        ))
     }
 }
 
@@ -253,6 +322,7 @@ private struct RecentActivityPreview: View {
     var language: AppLanguage = .english
     var scheme: ColorScheme = .light
     var typeSize: DynamicTypeSize = .large
+    var rendering: AppGlassRendering?
 
     var body: some View {
         let widthClass = AppBreakpoint.homeWidthClass(width: width, isAccessibilitySize: typeSize.isAccessibilitySize)
@@ -269,6 +339,7 @@ private struct RecentActivityPreview: View {
                 RecentActivitySection(items: items, open: { _ in })
             }
         }
+        .environment(\.appGlassRenderingOverride, rendering)
     }
 }
 
@@ -298,5 +369,45 @@ private struct RecentActivityPreview: View {
 
 #Preview("Wide, AR", traits: .fixedLayout(width: 1100, height: 360)) {
     RecentActivityPreview(width: 1100, language: .arabic)
+}
+
+#Preview("Compact, EN, dark", traits: .fixedLayout(width: 390, height: 240)) {
+    RecentActivityPreview(width: 390, scheme: .dark)
+}
+
+#Preview("Medium, EN, dark", traits: .fixedLayout(width: 700, height: 240)) {
+    RecentActivityPreview(width: 700, scheme: .dark)
+}
+
+#Preview("Medium, AR, dark", traits: .fixedLayout(width: 700, height: 240)) {
+    RecentActivityPreview(width: 700, language: .arabic, scheme: .dark)
+}
+
+#Preview("Wide, EN, dark", traits: .fixedLayout(width: 1100, height: 360)) {
+    RecentActivityPreview(width: 1100, scheme: .dark)
+}
+
+#Preview("Wide, AR, dark", traits: .fixedLayout(width: 1100, height: 360)) {
+    RecentActivityPreview(width: 1100, language: .arabic, scheme: .dark)
+}
+
+#Preview("Compact, AX5, AR", traits: .fixedLayout(width: 390, height: 900)) {
+    RecentActivityPreview(width: 390, language: .arabic, typeSize: .accessibility5)
+}
+
+#Preview("Material, EN", traits: .fixedLayout(width: 390, height: 240)) {
+    RecentActivityPreview(width: 390, rendering: .material)
+}
+
+#Preview("Material, AR", traits: .fixedLayout(width: 390, height: 240)) {
+    RecentActivityPreview(width: 390, language: .arabic, rendering: .material)
+}
+
+#Preview("Solid, EN", traits: .fixedLayout(width: 390, height: 240)) {
+    RecentActivityPreview(width: 390, rendering: .solid)
+}
+
+#Preview("Solid, AR", traits: .fixedLayout(width: 390, height: 240)) {
+    RecentActivityPreview(width: 390, language: .arabic, rendering: .solid)
 }
 #endif

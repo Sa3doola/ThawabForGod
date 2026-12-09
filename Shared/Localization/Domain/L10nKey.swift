@@ -147,7 +147,7 @@ nonisolated enum L10nKey: String, CaseIterable, Sendable, Decodable {
 
     case homeShortcutMorningEveningAdhkar = "home_shortcut_morning_evening_adhkar"
 
-    /// A count against a target — `7 / 28`. Both parts arrive already in the user's digits.
+    /// A count against a target — "7 of 28". Both parts arrive already in the user's digits.
     case activityProgress = "activity_progress"
     case homeReadingPlace = "home_reading_place"
     case homeActivityPlace = "home_activity_place"

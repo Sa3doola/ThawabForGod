@@ -14,6 +14,31 @@ extension EnvironmentValues {
     @Entry var homeWidthClass: HomeWidthClass = .compact
 }
 
+/// What a card on Home is drawn on (Addendum A, T18).
+///
+/// `.solid` is D4's card — `Surface` and a hairline — and is the default, so every card that does
+/// not ask keeps exactly the chrome it had. `.glass` is `appGlass` at a tint step; Continue
+/// reading and Recent activity ask for it. The Moon and occasions card stays solid until the owner
+/// decides D9, which is this one argument at its call site.
+nonisolated enum HomeCardSurface: Hashable, Sendable {
+    case solid
+    case glass(AppGlassTint)
+}
+
+extension View {
+    /// Draws a Home card's surface: `appCard()` or `appGlass(tint:)`, at the card radius.
+    ///
+    /// For the few surfaces on Home that are cards without being `HomeCard` — Recent activity's
+    /// chips — so they take the same choice the same way.
+    @ViewBuilder
+    func homeCardSurface(_ surface: HomeCardSurface) -> some View {
+        switch surface {
+        case .solid: appCard()
+        case .glass(let tint): appGlass(tint: tint, radius: AppRadius.lg)
+        }
+    }
+}
+
 /// One card on Home: its padding, its surface, an optional eyebrow and — when it does something —
 /// a trailing chevron and press feedback.
 ///
@@ -28,10 +53,14 @@ extension EnvironmentValues {
 /// stopping on every line of it. Without an `action` it is a plain surface and claims none of
 /// that.
 ///
+/// **The surface is the caller's** (`HomeCardSurface`), solid unless it asks for glass.
+///
 /// The hero is not a `HomeCard`: its ground is the day ramp rather than `Surface`. It shares the
 /// press style.
 struct HomeCard<Content: View>: View {
     private let eyebrow: String?
+    /// What the card is drawn on. Internal rather than private so a test can see the default.
+    let surface: HomeCardSurface
     private let accessibilityHint: String?
     private let action: (() -> Void)?
     private let content: Content
@@ -44,21 +73,25 @@ struct HomeCard<Content: View>: View {
     /// - Parameters:
     ///   - eyebrow: a short kicker above the content, already localized.
     ///   - accessibilityHint: what tapping does, for VoiceOver — "Opens the Quran".
+    ///   - surface: `.solid` unless the card is one of Addendum A's glass surfaces.
     init(
         eyebrow: String? = nil,
         accessibilityHint: String? = nil,
+        surface: HomeCardSurface = .solid,
         action: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.eyebrow = eyebrow
+        self.surface = surface
         self.accessibilityHint = accessibilityHint
         self.action = action
         self.content = content()
     }
 
     /// A card that only shows something.
-    init(eyebrow: String? = nil, @ViewBuilder content: () -> Content) {
+    init(eyebrow: String? = nil, surface: HomeCardSurface = .solid, @ViewBuilder content: () -> Content) {
         self.eyebrow = eyebrow
+        self.surface = surface
         self.accessibilityHint = nil
         self.action = nil
         self.content = content()
@@ -105,7 +138,7 @@ struct HomeCard<Content: View>: View {
         // side end at the same line. Inside Home's scroll view the proposal is the content's own
         // height, so a card on its own is exactly as tall as it needs.
         .frame(maxHeight: .infinity, alignment: .top)
-        .appCard()
+        .homeCardSurface(surface)
         .contentShape(.rect(cornerRadius: AppRadius.lg, style: .continuous))
     }
 }
@@ -240,6 +273,31 @@ private struct HomeCardSamples: View {
 
 #Preview("Wide, AR", traits: .fixedLayout(width: 1100, height: 360)) {
     HomeComponentPreview(widthClass: .wide, language: .arabic) { HomeCardSamples(l10n: $0) }
+}
+
+/// The default surface beside the glass ones, so a solid card can be checked unchanged (D9).
+private struct HomeCardSurfaceSamples: View {
+    let l10n: LocalizationManager
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ForEach([HomeCardSurface.solid, .glass(.faint), .glass(.soft), .glass(.strong)], id: \.self) { surface in
+            HomeCard(eyebrow: l10n.string(.quranContinueReading), surface: surface, action: {}) {
+                Text(verbatim: "\(surface)")
+                    .appFont(.headline)
+                    .foregroundStyle(theme.textPrimary)
+            }
+        }
+    }
+}
+
+#Preview("Surfaces, EN", traits: .fixedLayout(width: 390, height: 640)) {
+    HomeComponentPreview { HomeCardSurfaceSamples(l10n: $0) }
+}
+
+#Preview("Surfaces, AR, dark", traits: .fixedLayout(width: 390, height: 640)) {
+    HomeComponentPreview(language: .arabic, scheme: .dark) { HomeCardSurfaceSamples(l10n: $0) }
 }
 
 #endif

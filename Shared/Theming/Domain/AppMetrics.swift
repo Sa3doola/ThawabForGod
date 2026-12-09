@@ -81,3 +81,38 @@ nonisolated enum AppRadius {
     /// Buttons, badges, the shortcut circles.
     static let pill: CGFloat = 999
 }
+
+/// How much of the accent a glass surface is washed with (Home redesign, Addendum A, D8).
+///
+/// **The one place the accent is a ground**, and bounded so it stays one hue: three steps and
+/// nothing between them, so a surface is never tinted by a number somebody chose for it. A tint
+/// carries no meaning — nothing reads it as state and VoiceOver never mentions it — which is why
+/// two neighbouring shortcut tiles on the same step after a reorder are fine.
+///
+/// The values are what `AppGlassTests` settled. The plan proposed 0.06, 0.10 and 0.14; at 0.14 an
+/// amber glyph on its own wash falls to 2.9:1 in light mode, under the 3:1 a non-text mark needs,
+/// and the ceiling is about 0.11. So `strong` is 0.10 and the steps below it keep the plan's
+/// spacing. Raise one and that test is the thing that says whether you may.
+///
+/// `textSecondary` is the one rule no step can meet: in light mode it is 4.48:1 on the bare page,
+/// before any wash, and about 3.9:1 under `strong`. Only the token can fix that, so the test
+/// records it as a known issue rather than letting a tint value pretend to.
+///
+/// Only `appGlass` reads `opacity`. A view that wants a tinted surface asks for a step.
+nonisolated enum AppGlassTint: CaseIterable, Sendable {
+    /// Glass with no wash — the surface that holds other things, such as the AX shortcut list.
+    case none
+    case faint
+    case soft
+    case strong
+
+    /// The accent's opacity at this step.
+    var opacity: Double {
+        switch self {
+        case .none: 0
+        case .faint: 0.04
+        case .soft: 0.07
+        case .strong: 0.10
+        }
+    }
+}
