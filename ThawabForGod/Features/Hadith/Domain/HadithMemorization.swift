@@ -78,6 +78,16 @@ nonisolated protocol HadithMemorizationRepositoring: Sendable {
     /// next Tuesday without waiting until Tuesday.
     func due(on date: Date) async throws -> [HadithMemorization]
 
+    /// How many narrations are in the deck, due or not.
+    ///
+    /// A count the store answers rather than `all().count`, for the screens that want the number
+    /// and nothing else — the review session asking whether there is a deck at all.
+    func count() async throws -> Int
+
+    /// How many are due on or before `date` — `due(on:).count`, answered by the store without
+    /// building a row for each.
+    func dueCount(on date: Date) async throws -> Int
+
     /// Starts memorizing a narration, or leaves an existing schedule alone.
     ///
     /// Leaving it alone matters: adding a narration the reader is already three weeks into would

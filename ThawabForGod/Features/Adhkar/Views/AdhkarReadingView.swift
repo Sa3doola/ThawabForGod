@@ -39,16 +39,10 @@ struct AdhkarReadingView: View {
 
     /// Which dhikr is on screen. The id rather than an index, because the array is re-fetched
     /// whenever the task re-runs and an index into the old one would be a different dhikr.
-    @State private var current: Int?
-
-    /// Bumped every time a dhikr is completed, and read only by `.sensoryFeedback`.
     ///
-    /// A counter rather than a `Bool`, because two dhikr finished in a row are two events and a
-    /// flag would only change once. Nothing draws it.
-    @State private var completions = 0
-
-    /// Bumped on every counted recitation, for the lighter of the two haptics.
-    @State private var taps = 0
+    /// Handed to the header and the counter as a binding rather than read here, so that this
+    /// body — which owns the pager — does not depend on it. See `CounterRegion`.
+    @State private var current: Int?
 
     var body: some View {
         content
@@ -62,13 +56,6 @@ struct AdhkarReadingView: View {
             // do without this screen being torn down — re-runs the load. SwiftUI owns the task's
             // lifetime and cancels it when the screen goes away.
             .task(id: categoryID) { await viewModel.load(categoryID: categoryID) }
-            // Two feedbacks, on two different events. The tap is the lighter of the pair and
-            // fires on every count; the completion is the heavier and fires on the crossing —
-            // which is why both are driven by a counter that is incremented at the moment, rather
-            // than by a state a redraw could re-trigger. The same distinction the Qibla's
-            // alignment ring draws.
-            .sensoryFeedback(.impact(weight: .light), trigger: taps)
-            .sensoryFeedback(.success, trigger: completions)
             // Home's recent-activity chip is written on a delay, so a reader who counts a dhikr
             // and leaves in the same breath would otherwise lose the last count. Unstructured on
             // purpose: the recorder outlives this screen, which is the whole point of flushing
@@ -174,54 +161,17 @@ struct AdhkarReadingView: View {
         .frame(maxWidth: .infinity, alignment: .center)
     }
 
-    @ViewBuilder
     private func counter(_ adhkar: [Dhikr], resetPlacement: Axis = .horizontal) -> some View {
-        if let dhikr = currentDhikr(in: adhkar) {
-            RepeatCounter(
-                counted: viewModel.repeats(of: dhikr),
-                target: dhikr.repeatCount,
-                onCount: { count(dhikr, in: adhkar) },
-                onReset: { viewModel.resetRepeats(of: dhikr) },
-                resetPlacement: resetPlacement
-            )
-        }
+        CounterRegion(
+            viewModel: viewModel,
+            adhkar: adhkar,
+            current: $current,
+            resetPlacement: resetPlacement
+        )
     }
 
-    /// The strip above the card: where the reader is, or that they are finished.
-    ///
-    /// One line rather than two, and it swaps rather than stacking, because the two say the same
-    /// thing at different moments — while there is anything left the pips are the answer, and once
-    /// there is not, the pips are a row of identical marks and the words are.
-    ///
-    /// **The tally sits here rather than in the toolbar**, where it began. A navigation bar gives
-    /// its trailing item whatever the title has not taken, and these titles are chapter headings —
-    /// أذكار الصباح والمساء is most of a phone's width — so the number was being squeezed out of
-    /// existence on exactly the chapters long enough to need it. Beside the pips it is also where
-    /// it belongs: the shape and the number are one statement, and the pips are what a glance
-    /// reads while the number is what a reader checks.
-    @ViewBuilder
     private func header(_ adhkar: [Dhikr]) -> some View {
-        if viewModel.isChapterComplete {
-            Label(l10n.string(.adhkarChapterComplete), systemImage: "checkmark.seal.fill")
-                .appFont(.subheadline, weight: .semibold)
-                .foregroundStyle(theme.success)
-                .frame(maxWidth: .infinity)
-                .transition(.opacity)
-        } else if adhkar.count > 1 {
-            HStack(spacing: AppSpacing.md) {
-                PipStrip(adhkar: adhkar, current: current, isComplete: viewModel.isComplete)
-
-                Text(tally)
-                    .appFont(.footnote, weight: .semibold)
-                    .monospacedDigit()
-                    .foregroundStyle(theme.textSecondary)
-                    // Held to its own width so the pips do not resize under the reader every time
-                    // a count lands and 9 becomes 10.
-                    .fixedSize()
-                    .accessibilityLabel(l10n.string(.adhkarProgressLabel))
-                    .accessibilityValue(tally)
-            }
-        }
+        ProgressHeader(viewModel: viewModel, adhkar: adhkar, current: $current)
     }
 
     /// One card at a time, paged by a swipe.
@@ -259,29 +209,6 @@ struct AdhkarReadingView: View {
         // The pager is one horizontally-scrolling element to VoiceOver, which would otherwise
         // read every card in the chapter as if they were all on screen.
         .accessibilityElement(children: .contain)
-    }
-
-    private func currentDhikr(in adhkar: [Dhikr]) -> Dhikr? {
-        adhkar.first { $0.id == current } ?? adhkar.first
-    }
-
-    /// One recitation, and whatever follows from it.
-    ///
-    /// The move to the next dhikr is a plain `Task` rather than anything stored: if the reader
-    /// swipes in the meantime, `current` has already changed and the guard below leaves it alone,
-    /// so a late advance can never take a card out from under them.
-    private func count(_ dhikr: Dhikr, in adhkar: [Dhikr]) {
-        taps += 1
-        guard viewModel.countRepeat(of: dhikr) else { return }
-
-        completions += 1
-        guard let next = viewModel.dhikr(after: dhikr) else { return }
-
-        Task {
-            try? await Task.sleep(for: .milliseconds(550))
-            guard current == dhikr.id else { return }
-            withAnimation(.snappy) { current = next.id }
-        }
     }
 
     // MARK: The toolbar
@@ -326,15 +253,128 @@ struct AdhkarReadingView: View {
             Label(l10n.string(.adhkarTextSize), systemImage: "textformat.size")
         }
     }
+}
+
+/// The counter under the card, and everything a tap sets off.
+///
+/// **Its own view so that a tap redraws only this and the header.** A count changes the view
+/// model's tallies, and whatever body reads them is re-evaluated on every tap — a hundred times
+/// in a row on the longest dhikr. When this was a function of `AdhkarReadingView`, that body was
+/// the screen's, and every tap rebuilt the pager and its cards for a number that only this
+/// control and the strip above draw. So the two read the view model themselves, the haptic
+/// triggers live here beside the taps that bump them, and the screen's own body depends on the
+/// phase, the text size and the title alone.
+private struct CounterRegion: View {
+    let viewModel: AdhkarViewModel
+    let adhkar: [Dhikr]
+    @Binding var current: Int?
+    let resetPlacement: Axis
+
+    /// Bumped every time a dhikr is completed, and read only by `.sensoryFeedback`.
+    ///
+    /// A counter rather than a `Bool`, because two dhikr finished in a row are two events and a
+    /// flag would only change once. Nothing draws it.
+    @State private var completions = 0
+
+    /// Bumped on every counted recitation, for the lighter of the two haptics.
+    @State private var taps = 0
+
+    var body: some View {
+        if let dhikr = adhkar.first(where: { $0.id == current }) ?? adhkar.first {
+            RepeatCounter(
+                counted: viewModel.repeats(of: dhikr),
+                target: dhikr.repeatCount,
+                onCount: { count(dhikr) },
+                onReset: { viewModel.resetRepeats(of: dhikr) },
+                resetPlacement: resetPlacement
+            )
+            // Two feedbacks, on two different events. The tap is the lighter of the pair and
+            // fires on every count; the completion is the heavier and fires on the crossing —
+            // which is why both are driven by a counter that is incremented at the moment, rather
+            // than by a state a redraw could re-trigger. The same distinction the Qibla's
+            // alignment ring draws.
+            .sensoryFeedback(.impact(weight: .light), trigger: taps)
+            .sensoryFeedback(.success, trigger: completions)
+        }
+    }
+
+    /// One recitation, and whatever follows from it.
+    ///
+    /// The move to the next dhikr is a plain `Task` rather than anything stored: if the reader
+    /// swipes in the meantime, `current` has already changed and the guard below leaves it alone,
+    /// so a late advance can never take a card out from under them.
+    private func count(_ dhikr: Dhikr) {
+        taps += 1
+        guard viewModel.countRepeat(of: dhikr) else { return }
+
+        completions += 1
+        guard let next = viewModel.dhikr(after: dhikr) else { return }
+
+        Task {
+            try? await Task.sleep(for: .milliseconds(550))
+            guard current == dhikr.id else { return }
+            withAnimation(.snappy) { current = next.id }
+        }
+    }
+}
+
+/// The strip above the card: where the reader is, or that they are finished.
+///
+/// One line rather than two, and it swaps rather than stacking, because the two say the same
+/// thing at different moments — while there is anything left the pips are the answer, and once
+/// there is not, the pips are a row of identical marks and the words are.
+///
+/// **The tally sits here rather than in the toolbar**, where it began. A navigation bar gives
+/// its trailing item whatever the title has not taken, and these titles are chapter headings —
+/// أذكار الصباح والمساء is most of a phone's width — so the number was being squeezed out of
+/// existence on exactly the chapters long enough to need it. Beside the pips it is also where
+/// it belongs: the shape and the number are one statement, and the pips are what a glance
+/// reads while the number is what a reader checks.
+///
+/// Its own view for the reason `CounterRegion` is one. `current` arrives as a binding, though
+/// nothing here writes it, so that the screen's body never reads it.
+private struct ProgressHeader: View {
+    let viewModel: AdhkarViewModel
+    let adhkar: [Dhikr]
+    @Binding var current: Int?
+
+    @Environment(LocalizationManager.self) private var l10n
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if viewModel.isChapterComplete {
+            Label(l10n.string(.adhkarChapterComplete), systemImage: "checkmark.seal.fill")
+                .appFont(.subheadline, weight: .semibold)
+                .foregroundStyle(theme.success)
+                .frame(maxWidth: .infinity)
+                .transition(.opacity)
+        } else if adhkar.count > 1 {
+            // Built once rather than per use: the text and its accessibility value both show it,
+            // and each reading `completedCount` walked the chapter again.
+            let tally = tally(done: viewModel.completedCount, of: viewModel.totalCount)
+
+            HStack(spacing: AppSpacing.md) {
+                PipStrip(adhkar: adhkar, current: current, isComplete: viewModel.isComplete)
+
+                Text(tally)
+                    .appFont(.footnote, weight: .semibold)
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textSecondary)
+                    // Held to its own width so the pips do not resize under the reader every time
+                    // a count lands and 9 becomes 10.
+                    .fixedSize()
+                    .accessibilityLabel(l10n.string(.adhkarProgressLabel))
+                    .accessibilityValue(tally)
+            }
+        }
+    }
 
     /// How far through the chapter the reader is.
     ///
     /// Both numbers go through `LocalizationManager`, ungrouped — they count items, and a
     /// thousands separator would be wrong at any size a chapter will ever reach.
-    private var tally: String {
-        let done = l10n.string(viewModel.completedCount, grouped: false)
-        let total = l10n.string(viewModel.totalCount, grouped: false)
-        return "\(done) / \(total)"
+    private func tally(done: Int, of total: Int) -> String {
+        "\(l10n.string(done, grouped: false)) / \(l10n.string(total, grouped: false))"
     }
 }
 

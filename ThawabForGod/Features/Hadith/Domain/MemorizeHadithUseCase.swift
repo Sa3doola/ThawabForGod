@@ -44,9 +44,29 @@ nonisolated struct MemorizeHadithUseCase: Sendable {
     ///
     /// Its own method because the collections screen wants the number and nothing else, and
     /// joining fifteen thousand characters of Arabic onto it to display "3" would be work done
-    /// for nothing.
+    /// for nothing. Counted by the store rather than fetched and counted, for the same reason.
     func dueCount(on date: Date = Date()) async throws -> Int {
-        try await memorization.due(on: date).count
+        try await memorization.dueCount(on: date)
+    }
+
+    /// Which narrations are in the deck, without reading any of them out of the corpus.
+    ///
+    /// What the collections screen and the reading screen's second mark actually need: an
+    /// identity to test a row against, and a count. `deck()` would join every memorized
+    /// narration's full text on to answer that, which is work thrown away the moment the ids are
+    /// taken off it.
+    ///
+    /// **Not filtered against the corpus**, unlike `deck()`. A schedule whose narration a rebuild
+    /// had lost would be counted here and dropped there — but the corpus only ever gains rows, and
+    /// an id no narration carries can never match a row on screen, so the mark cannot be wrong.
+    func memorizingIDs() async throws -> Set<HadithID> {
+        Set(try await memorization.all().map(\.id))
+    }
+
+    /// Whether there is nothing in the deck at all, due or not — the question an empty session
+    /// asks to choose between "start memorizing" and "done for today". Counted by the store.
+    func deckIsEmpty() async throws -> Bool {
+        try await memorization.count() == 0
     }
 
     /// Whether a narration is in the deck at all.

@@ -46,7 +46,10 @@ final class AdhkarViewModel {
 
     // MARK: State
 
-    private(set) var categoriesPhase: CategoriesPhase = .loading
+    private(set) var categoriesPhase: CategoriesPhase = .loading {
+        didSet { refreshSections() }
+    }
+
     private(set) var readingPhase: ReadingPhase = .loading
 
     /// What the reader has typed into the browse screen's search field.
@@ -54,7 +57,30 @@ final class AdhkarViewModel {
     /// Stored here rather than in the view so the filtering can be tested without a screen, and
     /// so it survives the list being rebuilt. Not debounced: the whole search is a pass over 132
     /// short strings already in memory, which is nothing next to the keystroke that triggered it.
-    var searchText: String = ""
+    var searchText: String = "" {
+        didSet {
+            // Only when the text actually changed: SwiftUI can write an identical value back
+            // through the binding, and re-cutting the list for it would be waste.
+            if searchText != oldValue { refreshSections() }
+        }
+    }
+
+    /// The chapters that match what the reader typed, cut into their groups.
+    ///
+    /// Groups appear in the corpus's own order and vanish when a search empties them, so the
+    /// screen never draws a heading with nothing under it. The chapters inside keep the order the
+    /// repository returned, which is Hisn al-Muslim's own chapter sequence.
+    ///
+    /// **Stored, and recut only when the text or the list changes** — the same choice
+    /// `NamesViewModel.matches` makes. As a computed property it was evaluated twice per redraw of
+    /// the browse screen, and each evaluation folded the query once per chapter: 264 runs of the
+    /// Arabic normaliser over the same few letters, on every redraw, including the ones a section
+    /// opening or closing causes.
+    private(set) var sections: [Section] = []
+
+    /// Whether the field holds anything to search for. Stored beside `sections`, for the reason
+    /// they are: the screen asks once per section header.
+    private(set) var isSearching = false
 
     /// The chapter currently loaded, which is what titles the reading screen and how a re-read is
     /// told apart from a move to another chapter. Only the second clears the counters.
@@ -184,15 +210,34 @@ final class AdhkarViewModel {
 
     // MARK: Browsing
 
-    /// The chapters that match what the reader typed, cut into their groups.
-    ///
-    /// Groups appear in the corpus's own order and vanish when a search empties them, so the
-    /// screen never draws a heading with nothing under it. The chapters inside keep the order the
-    /// repository returned, which is Hisn al-Muslim's own chapter sequence.
-    var sections: [Section] {
-        guard case .ready(let categories) = categoriesPhase else { return [] }
+    /// Whether anything at all matched. The screen's empty state, told apart from a corpus that
+    /// could not be read.
+    var hasSearchResults: Bool { !sections.isEmpty }
 
-        let matching = categories.filter(matches)
+    /// Recuts `sections` and `isSearching` from the list and the text, folding the query once.
+    ///
+    /// Each is written only when it differs, so a keystroke that leaves the same chapters showing
+    /// — a second letter of a word every match already starts with — redraws nothing.
+    private func refreshSections() {
+        let searching = !ArabicSearchQuery(searchText).tokens.isEmpty
+        if searching != isSearching { isSearching = searching }
+
+        let cut = Self.sections(
+            of: categoriesPhase,
+            matching: ArabicSearchQuery(searchText.lowercased()),
+            in: searchIndex
+        )
+        if cut != sections { sections = cut }
+    }
+
+    private static func sections(
+        of phase: CategoriesPhase,
+        matching query: ArabicSearchQuery,
+        in searchIndex: [AdhkarCategory.ID: [String]]
+    ) -> [Section] {
+        guard case .ready(let categories) = phase else { return [] }
+
+        let matching = categories.filter { matches($0, query: query, in: searchIndex) }
         var sections: [Section] = []
 
         for group in AdhkarGroup.allCases {
@@ -205,12 +250,6 @@ final class AdhkarViewModel {
         return sections
     }
 
-    /// Whether anything at all matched. The screen's empty state, told apart from a corpus that
-    /// could not be read.
-    var hasSearchResults: Bool { !sections.isEmpty }
-
-    var isSearching: Bool { !ArabicSearchQuery(searchText).tokens.isEmpty }
-
     /// Whether a chapter's title matches the query, in either language.
     ///
     /// Prefix matching rather than whole words: a reader typing `mosq` has not finished the word
@@ -220,9 +259,12 @@ final class AdhkarViewModel {
     /// corpora are indexed with — so `الوضوء` finds `الوضوء` whatever hamzas and diacritics either
     /// side happens to carry. The English side is lowercased before folding, which
     /// `ArabicSearchQuery` deliberately does not do: it exists to match an index built from
-    /// Arabic, where case does not arise.
-    private func matches(_ category: AdhkarCategory) -> Bool {
-        let query = ArabicSearchQuery(searchText.lowercased())
+    /// Arabic, where case does not arise. The query arrives folded, once for the whole list.
+    private static func matches(
+        _ category: AdhkarCategory,
+        query: ArabicSearchQuery,
+        in searchIndex: [AdhkarCategory.ID: [String]]
+    ) -> Bool {
         guard !query.isEmpty else { return true }
         guard let haystack = searchIndex[category.id] else { return false }
 

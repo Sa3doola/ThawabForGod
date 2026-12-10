@@ -19,6 +19,9 @@ struct NamesGridView: View {
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.theme) private var theme
 
+    /// Whether this visit has been reported to the tip. See the second `.task` in `body`.
+    @State private var hasReportedVisit = false
+
     /// Minimum tile width. Sized so a phone in portrait gets three columns and everything wider
     /// gets more, while leaving room for the longest name — مَالِكُ الْمُلْكِ — to stay legible.
     private let columns = [GridItem(.adaptive(minimum: 104), spacing: 12)]
@@ -33,8 +36,16 @@ struct NamesGridView: View {
         .background(theme.background)
         .navigationTitle(l10n.string(.namesTitle))
         .searchable(text: $viewModel.query, prompt: Text(l10n.string(.namesSearchPrompt)))
-        // Re-runs on a language change, which re-fetches the meanings.
+        // Re-runs on a language change, which re-fetches the meanings — and on every return from
+        // a name, which the view model answers from what it already holds.
         .task(id: l10n.language) { await viewModel.load(in: l10n.language) }
+        // One donation per visit. This view is built afresh for each push from Home, so the flag
+        // is per visit; returning from a name keeps it, and is not a second visit.
+        .task {
+            guard !hasReportedVisit else { return }
+            hasReportedVisit = true
+            await viewModel.gridOpened()
+        }
         // Pushes into the stack Home owns rather than opening one of its own. Two-way: a back
         // swipe writes `nil` through the binding and the coordinator follows.
         .navigationDestination(item: openName) { name in

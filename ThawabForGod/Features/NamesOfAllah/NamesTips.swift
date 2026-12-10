@@ -14,7 +14,7 @@ import TipKit
 /// `nonisolated` because the module default is `MainActor` and rule evaluation is not: the event
 /// is read from inside a `Tip`, which TipKit requires to be `Sendable`.
 nonisolated enum NamesTipEvents {
-    /// Donated once per appearance of the names grid.
+    /// Donated once per visit to the names grid — a push from Home, not a return from a name.
     static let opened = Tips.Event(id: "names_opened")
 }
 
@@ -51,7 +51,7 @@ nonisolated struct NamesTapForMeaningTip: Tip {
 /// A protocol so the view model never imports TipKit and its tests never touch a real datastore —
 /// donating from a test process would both need `Tips.configure` and leak state between runs.
 nonisolated protocol NamesTipReporting: Sendable {
-    /// Donates one appearance of the grid.
+    /// Donates one visit to the grid.
     func namesOpened() async
 
     /// The reader found it. Retires the tip rather than leaving it to expire.

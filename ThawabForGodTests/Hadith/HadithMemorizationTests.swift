@@ -127,6 +127,25 @@ struct HadithMemorizationRepositoryTests {
 
         #expect(try await repository.due(on: today).map(\.id) == [second, first])
     }
+
+    /// The store's counts answer what the fetched lists would, without building a row for each —
+    /// including an overdue item, which `<=` keeps in the due count as it keeps it in the queue.
+    @Test func theCountsAgreeWithTheLists() async throws {
+        let repository = try makeRepository()
+        #expect(try await repository.count() == 0)
+        #expect(try await repository.dueCount(on: today) == 0)
+
+        try await repository.add(memorization(first, dueOn: today.addingTimeInterval(-3 * 86_400)))
+        try await repository.add(memorization(second, dueOn: today.addingTimeInterval(7 * 86_400)))
+
+        let all = try await repository.all()
+        let due = try await repository.due(on: today)
+
+        #expect(try await repository.count() == all.count)
+        #expect(all.count == 2)
+        #expect(try await repository.dueCount(on: today) == due.count)
+        #expect(due.count == 1)
+    }
 }
 
 /// The review session: what is due, what answering does, and what starting and stopping mean.
@@ -408,6 +427,8 @@ nonisolated final class FailingOnWriteRepository: HadithMemorizationRepositoring
 
     func all() async throws -> [HadithMemorization] { try await inner.all() }
     func due(on date: Date) async throws -> [HadithMemorization] { try await inner.due(on: date) }
+    func count() async throws -> Int { try await inner.count() }
+    func dueCount(on date: Date) async throws -> Int { try await inner.dueCount(on: date) }
     func add(_ memorization: HadithMemorization) async throws { throw HadithStubError() }
     func remove(_ id: HadithID) async throws { throw HadithStubError() }
     func update(_ memorization: HadithMemorization) async throws { throw HadithStubError() }

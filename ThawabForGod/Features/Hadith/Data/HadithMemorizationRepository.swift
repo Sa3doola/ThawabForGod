@@ -39,6 +39,18 @@ actor HadithMemorizationRepository: HadithMemorizationRepositoring {
         return try modelContext.fetch(descriptor).map(\.domainValue)
     }
 
+    func count() throws -> Int {
+        try modelContext.fetchCount(FetchDescriptor<HadithMemorizationRecord>())
+    }
+
+    /// The same predicate as `due(on:)`, counted by the store. No sort: order means nothing to a
+    /// number, and none of the rows is materialised to produce it.
+    func dueCount(on date: Date) throws -> Int {
+        try modelContext.fetchCount(
+            FetchDescriptor<HadithMemorizationRecord>(predicate: #Predicate { $0.dueOn <= date })
+        )
+    }
+
     /// Starts memorizing, or leaves an existing schedule exactly as it is.
     ///
     /// Leaving it alone is the whole point: adding a narration the reader is three weeks into

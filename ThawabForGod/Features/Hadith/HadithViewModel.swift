@@ -130,6 +130,10 @@ final class HadithViewModel {
     /// built something and the card should say so.
     private(set) var deckCount = 0
 
+    /// Which collection `books` holds, so a reappearance of the same list can be told from the
+    /// opening of another. Not observed: nothing draws it.
+    @ObservationIgnored private var booksCollectionID: String?
+
     @ObservationIgnored private let useCase: GetHadithUseCase
     @ObservationIgnored private let progress: HadithProgressUseCase
     @ObservationIgnored private let memorize: MemorizeHadithUseCase
@@ -157,7 +161,15 @@ final class HadithViewModel {
 
     // MARK: Loading
 
+    /// The collections, once.
+    ///
+    /// Driven from a `.task` that runs again every time the root screen reappears — after every
+    /// pop back to it. The corpus is read-only and the list does not depend on the language, so
+    /// a list already in hand is the answer: resetting it to `.loading` would swap the screen for
+    /// a spinner and throw away the reader's scroll position, only to draw the same two rows
+    /// again. A load that failed is tried again, which is what a reappearance can usefully do.
     func loadCollections() async {
+        if case .ready = collections { return }
         collections = .loading
 
         do {
@@ -167,12 +179,25 @@ final class HadithViewModel {
         }
     }
 
+    /// One collection's divisions, unless they are the ones already showing.
+    ///
+    /// The same reasoning as `loadCollections()`, keyed on the collection: coming back from a
+    /// kitab to Bukhari's 97 divisions should find them where the reader left them, while opening
+    /// Muslim after Bukhari must replace them — the single slot is what makes the key matter.
     func loadBooks(in collectionID: String) async {
+        if case .ready = books, booksCollectionID == collectionID { return }
         books = .loading
+        booksCollectionID = nil
 
         do {
-            books = .ready(try await useCase.books(inCollection: collectionID))
+            let loaded = try await useCase.books(inCollection: collectionID)
+            // A list for a collection the reader has already left must not land under the title
+            // of the one they opened next — and, now that a ready list is kept, stay there.
+            guard !Task.isCancelled else { return }
+            books = .ready(loaded)
+            booksCollectionID = collectionID
         } catch {
+            guard !Task.isCancelled else { return }
             books = .unavailable
         }
     }
@@ -219,36 +244,59 @@ final class HadithViewModel {
 
     // MARK: The reader's own marks
 
-    /// Loads the bookmarks and the last-read position.
+    /// Loads the bookmarks, the last-read position and the deck's numbers.
     ///
     /// Awaits any parked position write first, so the read cannot overtake it. See
     /// `pendingWrite` — this is the whole reason that handle exists.
+    ///
+    /// The deck is read as identities and counts, never joined to its text: this screen shows a
+    /// number and the reading screen tests a row against a set, and neither needs a word of the
+    /// narrations. Every property is written only when it has changed — see `assign(_:_:)`.
     func loadProgress() async {
         await pendingWrite?.value
         pendingWrite = nil
 
         do {
             let kept = try await progress.bookmarks()
-            bookmarks = kept
-            bookmarkedIDs = Set(kept.map(\.id))
-            lastRead = try await progress.lastRead()
+            assign(\.bookmarks, kept)
+            assign(\.bookmarkedIDs, Set(kept.map(\.id)))
+            assign(\.lastRead, try await progress.lastRead())
 
-            let deck = try await memorize.deck()
-            memorizingIDs = Set(deck.map(\.id))
-            hasDeck = !deck.isEmpty
-            deckCount = deck.count
-            dueCount = try await memorize.dueCount(on: clock.now)
+            try await loadDeck()
         } catch {
             // A store that will not read is not something the reader can act on, and it must not
             // cost them the collections. The sections simply do not appear.
-            bookmarks = []
-            bookmarkedIDs = []
-            lastRead = nil
-            memorizingIDs = []
-            hasDeck = false
-            deckCount = 0
-            dueCount = 0
+            assign(\.bookmarks, [])
+            assign(\.bookmarkedIDs, [])
+            assign(\.lastRead, nil)
+            assign(\.memorizingIDs, [])
+            assign(\.hasDeck, false)
+            assign(\.deckCount, 0)
+            assign(\.dueCount, 0)
         }
+    }
+
+    /// The deck's identities and its two counts, from the store alone.
+    private func loadDeck() async throws {
+        let ids = try await memorize.memorizingIDs()
+        assign(\.memorizingIDs, ids)
+        assign(\.hasDeck, !ids.isEmpty)
+        assign(\.deckCount, ids.count)
+        assign(\.dueCount, try await memorize.dueCount(on: clock.now))
+    }
+
+    /// Writes a value only if it differs from what is there.
+    ///
+    /// An `@Observable` setter notifies on every write, equal or not, and the reading screen asks
+    /// `bookmarkedIDs` and `memorizingIDs` once per narration on screen — so a reload that found
+    /// exactly what was already showing would otherwise redraw every card of a 436-narration
+    /// kitab for nothing.
+    private func assign<Value: Equatable>(
+        _ keyPath: ReferenceWritableKeyPath<HadithViewModel, Value>,
+        _ value: Value
+    ) {
+        guard self[keyPath: keyPath] != value else { return }
+        self[keyPath: keyPath] = value
     }
 
     /// How many distinct kitab the kept narrations are spread across — the bookmarks card's
@@ -280,12 +328,7 @@ final class HadithViewModel {
 
         do {
             try await memorize.toggle(hadith, on: clock.now)
-
-            let deck = try await memorize.deck()
-            memorizingIDs = Set(deck.map(\.id))
-            hasDeck = !deck.isEmpty
-            deckCount = deck.count
-            dueCount = try await memorize.dueCount(on: clock.now)
+            try await loadDeck()
         } catch {
             // Put the mark back where the store says it is, rather than leaving it showing a
             // state nothing was written for.

@@ -109,7 +109,7 @@ final class HadithMemorizeViewModel {
             total = due.count
 
             if due.isEmpty {
-                phase = .done(deckIsEmpty: try await useCase.deck().isEmpty)
+                phase = .done(deckIsEmpty: try await useCase.deckIsEmpty())
             } else {
                 phase = .reviewing(due)
             }
