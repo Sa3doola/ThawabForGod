@@ -25,4 +25,13 @@ nonisolated extension Calendar {
         calendar.timeZone = timeZone
         return calendar
     }
+
+    /// The start of the civil day after the one holding `date` — its midnight, in this calendar's
+    /// zone. Worked out once by a screen that turns over at midnight, so its per-second check is a
+    /// comparison of two dates rather than a calendar built and asked every time.
+    func endOfDay(containing date: Date) -> Date {
+        dateInterval(of: .day, for: date)?.end
+            ?? self.date(byAdding: .day, value: 1, to: startOfDay(for: date))
+            ?? startOfDay(for: date).addingTimeInterval(86_400)
+    }
 }

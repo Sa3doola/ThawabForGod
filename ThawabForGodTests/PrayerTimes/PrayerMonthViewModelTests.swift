@@ -156,4 +156,55 @@ struct PrayerMonthViewModelTests {
         #expect(month.kind == .hijri(key.next))
         #expect(month.month?.days.filter(month.isToday).count == 1)
     }
+
+    /// The page sleeps to the place's midnight — Cairo's, not the device's — and never more than
+    /// a minute, rather than beating every second for content that changes once a day.
+    @Test func theWakeIsThePlacesMidnightCappedAtAMinute() throws {
+        let calendar = Calendar.gregorian(in: cairo)
+        let day = calendar.startOfDay(for: PrayerTimeFixtures.day(2026, 7, 15))
+        let clock = TestClock(try #require(calendar.date(byAdding: .hour, value: 23, to: day)))
+        let month = model(
+            place: { place(cairo) },
+            calculation: CalculationSettings(config: .default, settingsStore: InMemorySettingsStore()),
+            repository: StubPrayerTimeRepository(), clock: clock
+        )
+        month.load()
+        #expect(month.wakeInterval == .seconds(60))
+
+        let midnight = try #require(calendar.date(byAdding: .day, value: 1, to: day))
+        clock.move(to: midnight.addingTimeInterval(-30))
+        #expect(month.wakeInterval == .seconds(30))
+
+        // Never a zero beat, even right at (or, between loads, past) the boundary.
+        clock.move(to: midnight.addingTimeInterval(5))
+        #expect(month.wakeInterval == .seconds(1))
+    }
+
+    /// The running page — not only a hand-called `tick()` — turns over at the place's midnight.
+    @Test(.timeLimit(.minutes(1)))
+    func theRunningPageTurnsOverAtThePlacesMidnight() async throws {
+        let calendar = Calendar.gregorian(in: cairo)
+        let key = HijriCalendarService(timeZone: cairo).monthKey(containing: PrayerTimeFixtures.day(2026, 7, 15))
+        let finalDay = try #require(HijriCalendarService(timeZone: cairo)
+            .monthGrid(for: key, firstWeekday: 1)?.days.last?.gregorian)
+        let clock = TestClock(try #require(calendar.date(byAdding: .minute, value: 1439, to: finalDay)))
+        let month = model(
+            place: { place(cairo) },
+            calculation: CalculationSettings(config: .default, settingsStore: InMemorySettingsStore()),
+            repository: StubPrayerTimeRepository(), clock: clock
+        )
+
+        let task = Task { await month.start() }
+        while !clock.isTicking { await Task.yield() }
+        #expect(month.kind == .hijri(key))
+        #expect(month.wakeInterval == .seconds(60))
+
+        clock.tick(after: 60)
+        while month.kind == .hijri(key) { await Task.yield() }
+
+        #expect(month.kind == .hijri(key.next))
+        #expect(month.month?.days.filter(month.isToday).count == 1)
+        task.cancel()
+        await task.value
+    }
 }

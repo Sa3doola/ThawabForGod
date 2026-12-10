@@ -22,7 +22,14 @@ final class TodayPrayerTimesViewModel {
     private(set) var hijriDate: HijriDate
     private(set) var timeZone: TimeZone
     private(set) var placeName: String?
+    /// The clock, moved every second. Only the live "in 1:23:45" label reads it — everything else
+    /// on the page reads `upcomingPrayer` and `standing(of:)`, which move only when a prayer
+    /// arrives, so a second's tick redraws one line rather than six rows.
     private(set) var now: Date
+    /// The prayer the page is counting down to, as of the last tick.
+    private(set) var upcomingPrayer: Prayer?
+    /// Each prayer's dot. Stored, and reassigned only when a prayer arrives.
+    private var standings: [Prayer: Standing] = [:]
     /// The current night before Fajr, then the displayed day's coming night.
     private(set) var night: NightTimes?
     var explaining: Prayer?
@@ -39,7 +46,9 @@ final class TodayPrayerTimesViewModel {
     @ObservationIgnored private let place: @MainActor () -> PrayerPlace
     @ObservationIgnored private let captionName: @MainActor () -> String?
     @ObservationIgnored private let clock: any ClockService
-    @ObservationIgnored private var loadedPlace: PrayerPlace
+    /// The end of the displayed day — the place's next midnight — worked out once per load so the
+    /// per-second tick is a comparison rather than a new calendar.
+    @ObservationIgnored private var dayEnd: Date
 
     init(
         useCase: GetPrayerScheduleUseCase,
@@ -66,12 +75,7 @@ final class TodayPrayerTimesViewModel {
         timeZone = initialPlace.timeZone
         placeName = initialPlace.name
         now = instant
-        loadedPlace = initialPlace
-    }
-
-    var upcomingPrayer: Prayer? {
-        guard case .ready(let schedule) = phase else { return nil }
-        return schedule.nextPrayer(at: now)?.prayer
+        dayEnd = Calendar.gregorian(in: initialPlace.timeZone).endOfDay(containing: today)
     }
 
     enum Standing {
@@ -81,8 +85,7 @@ final class TodayPrayerTimesViewModel {
     }
 
     func standing(of time: PrayerTime) -> Standing {
-        if upcomingPrayer == time.prayer { return .next }
-        return time.date <= now ? .passed : .upcoming
+        standings[time.prayer] ?? .upcoming
     }
 
     func remaining(until time: PrayerTime) -> TimeInterval? {
@@ -103,12 +106,14 @@ final class TodayPrayerTimesViewModel {
         }
     }
 
-    /// Rechecks the place and its day even when the current schedule is unavailable.
+    /// Rechecks the place's day even when the current schedule is unavailable.
+    ///
+    /// The place itself is not re-read here: it comes from settings and Home, and the view
+    /// already reloads on `.onChange(of: currentPlace)`, so asking again every second would be
+    /// the same answer at the cost of a settings read and a calendar.
     func tick() {
         let instant = clock.now
-        let current = currentPlace
-        let today = Calendar.gregorian(in: current.timeZone).startOfDay(for: instant)
-        guard current == loadedPlace, today == day else {
+        guard instant >= day, instant < dayEnd else {
             load()
             return
         }
@@ -118,18 +123,21 @@ final class TodayPrayerTimesViewModel {
             return
         }
         now = instant
+        updateStandings()
     }
 
     func load() {
         let currentPlace = place()
         let instant = clock.now
-        let today = Calendar.gregorian(in: currentPlace.timeZone).startOfDay(for: instant)
+        let calendar = Calendar.gregorian(in: currentPlace.timeZone)
+        let today = calendar.startOfDay(for: instant)
         now = instant
-        loadedPlace = currentPlace
         day = today
+        dayEnd = calendar.endOfDay(containing: today)
         hijriDate = hijriDates.hijriComponents(for: today, in: currentPlace.timeZone)
         timeZone = currentPlace.timeZone
         placeName = currentPlace.name
+        defer { updateStandings() }
         do {
             let schedule = try useCase.schedule(
                 for: currentPlace.coordinates,
@@ -138,8 +146,7 @@ final class TodayPrayerTimesViewModel {
                 in: currentPlace.timeZone
             )
             if let fajr = schedule.time(for: .fajr), instant < fajr,
-               let previousDay = Calendar.gregorian(in: currentPlace.timeZone)
-                .date(byAdding: .day, value: -1, to: today) {
+               let previousDay = calendar.date(byAdding: .day, value: -1, to: today) {
                 night = (try? useCase.schedule(
                     for: currentPlace.coordinates,
                     date: previousDay,
@@ -154,5 +161,22 @@ final class TodayPrayerTimesViewModel {
             phase = .unavailable
             night = nil
         }
+    }
+
+    /// Works out which prayer is next and which have passed, and writes them only when that has
+    /// changed — an assignment is a redraw for whoever reads it, even of an equal value.
+    private func updateStandings() {
+        guard case .ready(let schedule) = phase else {
+            if upcomingPrayer != nil { upcomingPrayer = nil }
+            if !standings.isEmpty { standings = [:] }
+            return
+        }
+        let upcoming = schedule.nextPrayer(at: now)?.prayer
+        var current: [Prayer: Standing] = [:]
+        for time in schedule.times {
+            current[time.prayer] = upcoming == time.prayer ? .next : time.date <= now ? .passed : .upcoming
+        }
+        if upcoming != upcomingPrayer { upcomingPrayer = upcoming }
+        if current != standings { standings = current }
     }
 }

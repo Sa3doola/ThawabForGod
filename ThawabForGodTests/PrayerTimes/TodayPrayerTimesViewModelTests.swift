@@ -4,6 +4,8 @@
 //
 
 import Foundation
+import Observation
+import os
 import Testing
 @testable import ThawabForGod
 
@@ -164,7 +166,10 @@ struct TodayPrayerTimesViewModelTests {
         #expect(viewModel.phase == .ready(PrayerTimeFixtures.schedule(on: tomorrow)))
     }
 
-    @Test func aChangedHomePlaceIsUsedOnTheNextTick() throws {
+    /// A changed place reaches the page through `load()` — which the view calls from
+    /// `.onChange(of: currentPlace)`, and the container after the settings sheet — not through
+    /// the per-second tick, which no longer re-reads it.
+    @Test func aChangedHomePlaceIsUsedOnTheNextLoad() throws {
         let clock = TestClock(PrayerTimeFixtures.instant(today, hour: 13))
         let cairoZone = try #require(TimeZone(identifier: "Africa/Cairo"))
         let cairo = Coordinates(latitude: 30.0444, longitude: 31.2357)
@@ -180,13 +185,61 @@ struct TodayPrayerTimesViewModelTests {
         viewModel.load()
 
         box.value = PrayerPlace(coordinates: cairo, timeZone: cairoZone, name: "Cairo", isManual: true)
-        viewModel.tick()
+        viewModel.load()
 
         #expect(viewModel.currentPlace == box.value)
         #expect(viewModel.timeZone == cairoZone)
         #expect(viewModel.placeName == "Cairo")
         #expect(repository.requestedCoordinates == [.makkah, cairo])
         #expect(repository.requestedTimeZones == [.gmt, cairoZone])
+    }
+
+    /// The tick is a clock comparison: a second's beat must not ask for the place, which costs
+    /// settings reads, nor touch a row's standing while no prayer has arrived.
+    @Test func aTickReadsNeitherThePlaceNorTheStandingsBetweenPrayers() throws {
+        let clock = TestClock(PrayerTimeFixtures.instant(today, hour: 13))
+        let schedule = PrayerTimeFixtures.schedule(on: today)
+        let reads = PlaceReadCounter()
+        let viewModel = TodayPrayerTimesViewModel(
+            useCase: GetPrayerScheduleUseCase(
+                repository: StubPrayerTimeRepository(schedules: [today: schedule]),
+                calendar: PrayerTimeFixtures.calendar
+            ),
+            calculation: CalculationSettings(config: .default, settingsStore: InMemorySettingsStore()),
+            hijriDates: StubHijriDateService(),
+            place: {
+                reads.count += 1
+                return PrayerPlace(coordinates: .makkah, timeZone: .gmt, name: nil, isManual: false)
+            },
+            clock: clock
+        )
+        viewModel.load()
+        let readsAfterLoad = reads.count
+        let asr = try #require(schedule.times.first { $0.prayer == .asr })
+        let dhuhr = try #require(schedule.times.first { $0.prayer == .dhuhr })
+
+        let changed = ChangeFlag()
+        withObservationTracking {
+            _ = viewModel.standing(of: asr)
+            _ = viewModel.upcomingPrayer
+        } onChange: {
+            changed.set()
+        }
+        for _ in 0..<5 {
+            clock.advance(by: 1)
+            viewModel.tick()
+        }
+        #expect(reads.count == readsAfterLoad)
+        #expect(!changed.value)
+        #expect(viewModel.standing(of: asr) == .next)
+        #expect(viewModel.standing(of: dhuhr) == .passed)
+
+        clock.move(to: asr.date)
+        viewModel.tick()
+        #expect(changed.value)
+        #expect(viewModel.standing(of: asr) == .passed)
+        #expect(viewModel.upcomingPrayer == .maghrib)
+        #expect(reads.count == readsAfterLoad)
     }
 
     /// London is still on 15 June when Cairo has already started 16 June.
@@ -231,6 +284,18 @@ struct TodayPrayerTimesViewModelTests {
             clock: clock
         )
     }
+}
+
+@MainActor
+private final class PlaceReadCounter {
+    var count = 0
+}
+
+/// Set from an observation's `onChange`, which is `@Sendable`; the lock is what makes that safe.
+nonisolated private final class ChangeFlag: Sendable {
+    private let lock = OSAllocatedUnfairLock(initialState: false)
+    var value: Bool { lock.withLock { $0 } }
+    func set() { lock.withLock { $0 = true } }
 }
 
 @MainActor

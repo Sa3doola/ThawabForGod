@@ -38,7 +38,9 @@ struct MonthGridView: View {
             marker: marker,
             gregorianNumber: viewModel.gregorianDayNumber(day.gregorian),
             isToday: viewModel.isToday(day.gregorian),
-            isSelected: viewModel.isSelected(day.gregorian),
+            // Handed over as a question rather than an answer, so it is the cell that reads the
+            // selection: a tap then redraws thirty cells, not the grid and its thirty labels.
+            isSelected: { viewModel.isSelected(day.gregorian) },
             showGregorian: viewModel.showGregorian,
             rowHeight: rowHeight,
             accessibilityLabel: label(for: day),

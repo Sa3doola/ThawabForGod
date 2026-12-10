@@ -134,11 +134,12 @@ private struct TodayPrayerRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let standing = viewModel.standing(of: time)
         HStack(spacing: AppSpacing.md) {
             Circle()
-                .fill(dotColor)
-                .frame(width: viewModel.standing(of: time) == .next ? 12 : 9,
-                       height: viewModel.standing(of: time) == .next ? 12 : 9)
+                .fill(dotColor(standing))
+                .frame(width: standing == .next ? 12 : 9,
+                       height: standing == .next ? 12 : 9)
                 .frame(width: 24)
                 .accessibilityHidden(true)
 
@@ -163,11 +164,10 @@ private struct TodayPrayerRow: View {
                     .foregroundStyle(theme.textPrimary)
                     .monospacedDigit()
 
-                if let remaining = viewModel.remaining(until: time) {
-                    Text(l10n.string(.inTimeLabel, l10n.countdownString(remaining)))
-                        .appFont(.caption)
-                        .foregroundStyle(theme.textSecondary)
-                        .monospacedDigit()
+                // A passed prayer has nothing left to count, so it does not carry the one view
+                // here that reads the clock.
+                if standing != .passed {
+                    TodayCountdownLabel(viewModel: viewModel, time: time)
                 }
             }
 
@@ -180,11 +180,30 @@ private struct TodayPrayerRow: View {
         }
     }
 
-    private var dotColor: Color {
-        switch viewModel.standing(of: time) {
+    private func dotColor(_ standing: TodayPrayerTimesViewModel.Standing) -> Color {
+        switch standing {
         case .next: theme.accent
         case .passed: theme.textSecondary.opacity(0.5)
         case .upcoming: theme.separator
+        }
+    }
+}
+
+/// `in 1:23:45` under a prayer's time — the only view on the page that reads the clock, so the
+/// per-second tick redraws this line and not the row around it.
+private struct TodayCountdownLabel: View {
+    let viewModel: TodayPrayerTimesViewModel
+    let time: PrayerTime
+
+    @Environment(LocalizationManager.self) private var l10n
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if let remaining = viewModel.remaining(until: time) {
+            Text(l10n.string(.inTimeLabel, l10n.countdownString(remaining)))
+                .appFont(.caption)
+                .foregroundStyle(theme.textSecondary)
+                .monospacedDigit()
         }
     }
 }
