@@ -33,7 +33,9 @@ protocol NotificationService: AnyObject {
     @discardableResult
     func requestAuthorization() async -> NotificationAuthorization
 
-    /// Rebuilds the pending window from scratch: recompute, clear, refill.
+    /// Brings the pending window up to date: recompute, and — when anything it is drawn from has
+    /// changed since the last refill — clear and refill. When nothing has, only the requests the
+    /// system no longer holds are added back (`ReminderFingerprint`).
     ///
     /// Safe to call as often as anything likes — on launch, on returning to the foreground,
     /// after any change in Settings. Reminders carry stable identifiers, so a re-add replaces
@@ -43,7 +45,10 @@ protocol NotificationService: AnyObject {
     /// Silent about failure by design. A refresh that cannot run — permission refused, position
     /// unknown — leaves the user with no reminders, which is the correct outcome and not
     /// something to interrupt them about.
-    func refreshSchedule() async
+    ///
+    /// - Returns: what changed, so the caller can reload only the widgets that read it.
+    @discardableResult
+    func refreshSchedule() async -> ReminderRefreshOutcome
 
     /// Drops every pending reminder and the window-ending notice, and nothing else the app has
     /// pending. What a refusal, or a revoked permission, leaves behind.

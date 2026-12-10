@@ -26,6 +26,8 @@ final class FakeNotificationCenter: NotificationCenterClient {
     private(set) var authorizationRequestCount = 0
     /// Every identifier a caller asked to remove, in order.
     private(set) var removedIdentifiers: [String] = []
+    /// Every identifier added, in order — a re-add of a pending one included.
+    private(set) var addedIdentifiers: [String] = []
     private(set) var registeredCategories: Set<UNNotificationCategory> = []
 
     init(status: UNAuthorizationStatus = .authorized, authorizationOutcome: Bool = true) {
@@ -47,6 +49,19 @@ final class FakeNotificationCenter: NotificationCenterClient {
 
     func add(_ request: UNNotificationRequest) async throws {
         pending[request.identifier] = request
+        addedIdentifiers.append(request.identifier)
+    }
+
+    /// What the system does to a request it drops on its own — no record in `removedIdentifiers`,
+    /// which is for what the app asked.
+    func lose(_ identifier: String) {
+        pending.removeValue(forKey: identifier)
+    }
+
+    /// Forgets what has been added and removed so far, so a test can look at one refresh alone.
+    func clearHistory() {
+        addedIdentifiers = []
+        removedIdentifiers = []
     }
 
     func setCategories(_ categories: Set<UNNotificationCategory>) {
@@ -67,7 +82,10 @@ final class FakeNotificationCenter: NotificationCenterClient {
 
 /// Fixed reminder text, so the scheduler's tests never need a bundle or a language.
 @MainActor
-struct StubReminderContent: ReminderContentProviding {
+final class StubReminderContent: ReminderContentProviding {
+    /// Stands in for the language, digits and clock; change it to say the words changed.
+    var signature = "en|latn|1:05 PM"
+
     func content(for reminder: PrayerReminder) -> ReminderContent {
         ReminderContent(
             title: reminder.prayer.rawValue,
@@ -94,6 +112,8 @@ struct StubReminderContent: ReminderContentProviding {
 @MainActor
 final class StubReminderArtwork: ReminderArtworkProviding {
     var url: URL?
+    /// Stands in for the accent; change it to say the picture changed.
+    var signature = "emerald"
     private(set) var requestedPrayers: [Prayer] = []
 
     init(url: URL? = nil) {
@@ -164,8 +184,12 @@ final class MockNotificationService: NotificationService {
         return status
     }
 
-    func refreshSchedule() async {
+    /// What `refreshSchedule()` reports, for the refresher's tests.
+    var refreshOutcome: ReminderRefreshOutcome = .rebuilt
+
+    func refreshSchedule() async -> ReminderRefreshOutcome {
         refreshCount += 1
+        return refreshOutcome
     }
 
     func cancelAll() async {

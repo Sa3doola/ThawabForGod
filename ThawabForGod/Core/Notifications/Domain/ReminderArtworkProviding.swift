@@ -20,4 +20,9 @@ protocol ReminderArtworkProviding {
     /// - Returns: a file the caller may consume, or `nil` if none could be produced. `nil` is not
     ///   an error: a reminder without a picture is still a reminder.
     func artwork(for prayer: Prayer) -> URL?
+
+    /// Everything the picture depends on beyond the prayer — the accent, and the drawing's own
+    /// version — as one comparable value. Part of `ReminderFingerprint`, for the reason
+    /// `ReminderContentProviding.signature` is.
+    var signature: String { get }
 }

@@ -18,7 +18,7 @@ import WidgetKit
 /// carry no progress at all, because nothing about a clock time is elapsing.
 struct PrayerCountdownWidget: Widget {
 
-    private let kind = "PrayerCountdownWidget"
+    private let kind = PrayerWidgetKind.countdown
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: NextPrayerProvider()) { entry in

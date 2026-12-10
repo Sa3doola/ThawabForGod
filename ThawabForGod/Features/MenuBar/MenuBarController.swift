@@ -22,8 +22,10 @@ import SwiftUI
 ///
 /// It holds no logic. Which prayer, how long, how often to redraw — all of it is
 /// `MenuBarPanelViewModel`, which is where the tests are.
+///
+/// An `NSObject` only to be the popover's delegate, which is how it learns the panel has closed.
 @MainActor
-final class MenuBarController {
+final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private let viewModel: MenuBarPanelViewModel
     private let preferences: MenuBarPreferences
@@ -34,6 +36,15 @@ final class MenuBarController {
     private var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var ticker: Task<Void, Never>?
+
+    /// What the button shows now, so a beat that changes nothing writes nothing. Most beats change
+    /// nothing visible — outside the last hour the title reads to the minute — and every
+    /// assignment to the status button relays it out and redraws it.
+    private var drawn: MenuBarStatusTitle?
+
+    /// One template image per symbol name. The item shows one or two symbols in its life, and
+    /// building an `NSImage` from the symbol catalogue on every beat bought nothing.
+    private var symbolImages: [String: NSImage] = [:]
 
     init(
         viewModel: MenuBarPanelViewModel,
@@ -47,6 +58,7 @@ final class MenuBarController {
         self.themeManager = themeManager
         self.l10n = l10n
         self.open = open
+        super.init()
     }
 
     // MARK: Lifecycle
@@ -94,6 +106,8 @@ final class MenuBarController {
             NSStatusBar.system.removeStatusItem(statusItem)
             self.statusItem = nil
         }
+        // A new item is a new button with nothing on it.
+        drawn = nil
     }
 
     /// Recomputes from scratch — for a settings change, or a wake from sleep where the ticker
@@ -142,20 +156,27 @@ final class MenuBarController {
         let rung = preferences.statusStyle.rung(freeWidth: freeMenuBarWidth)
         let title = viewModel.statusTitle(rung: rung)
 
-        button.image = title.symbol.flatMap {
-            let image = NSImage(
-                systemSymbolName: $0,
-                accessibilityDescription: l10n.string(.appName)
-            )
-            // A template image, so AppKit inverts it for a dark menu bar rather than the app
-            // owning two artworks and a guess about which bar it is in.
-            image?.isTemplate = true
-            return image
-        }
+        guard title != drawn else { return }
+        drawn = title
 
+        button.image = title.symbol.flatMap(symbolImage(named:))
         button.imagePosition = title.text.isEmpty ? .imageOnly : .imageLeading
         button.attributedTitle = attributed(title.text, hasSymbol: title.symbol != nil)
         button.toolTip = title.tooltip
+    }
+
+    private func symbolImage(named name: String) -> NSImage? {
+        if let cached = symbolImages[name] { return cached }
+
+        let image = NSImage(
+            systemSymbolName: name,
+            accessibilityDescription: l10n.string(.appName)
+        )
+        // A template image, so AppKit inverts it for a dark menu bar rather than the app
+        // owning two artworks and a guess about which bar it is in.
+        image?.isTemplate = true
+        symbolImages[name] = image
+        return image
     }
 
     /// The title, in a font whose digits are all the same width.
@@ -227,6 +248,7 @@ final class MenuBarController {
 
         let popover = NSPopover()
         popover.behavior = .transient
+        popover.delegate = self
         popover.contentViewController = NSHostingController(
             rootView: MenuBarPanelView(
                 viewModel: viewModel,
@@ -240,6 +262,19 @@ final class MenuBarController {
 
         self.popover = popover
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    }
+
+    /// Lets the panel go once it has closed, however it closed — a click elsewhere, a row, Escape.
+    ///
+    /// This is what makes "rebuilt on each open" true. Without it the last popover stayed in
+    /// `popover` after a transient close, and with it the hosting controller and its view tree,
+    /// still observing a view model that ticks once a second in the final hour.
+    func popoverDidClose(_ notification: Notification) {
+        // Only the panel this is about: a quick reopen can have put a new one in its place.
+        guard let closed = notification.object as? NSPopover, closed === popover else { return }
+
+        closed.contentViewController = nil
+        popover = nil
     }
 
     // MARK: Leaving the panel

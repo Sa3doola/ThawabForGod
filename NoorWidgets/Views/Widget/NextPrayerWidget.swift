@@ -18,7 +18,7 @@ import WidgetKit
 /// position and one calculation method, both already chosen in the app.
 struct NextPrayerWidget: Widget {
 
-    private let kind = "NextPrayerWidget"
+    private let kind = PrayerWidgetKind.nextPrayer
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: NextPrayerProvider()) { entry in

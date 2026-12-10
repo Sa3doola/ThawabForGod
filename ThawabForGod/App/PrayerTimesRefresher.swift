@@ -21,7 +21,9 @@ import Foundation
 /// covers every request made before it started.
 ///
 /// The widgets reload **after** the reminders because both are drawn from the same inputs, and a
-/// widget redrawn ahead of the refill could show a reminder state the refill then changes.
+/// widget redrawn ahead of the refill could show a reminder state the refill then changes. The
+/// refill's outcome also says *whether* they need to: a refresh that found nothing changed reloads
+/// none of them (`ReminderRefreshOutcome`).
 @MainActor
 final class PrayerTimesRefresher: PrayerTimesRefreshing {
 
@@ -83,10 +85,31 @@ final class PrayerTimesRefresher: PrayerTimesRefreshing {
     }
 
     private func run() async {
-        await notifications.refreshSchedule()
+        let outcome = await notifications.refreshSchedule()
         guard !Task.isCancelled else { return }
 
-        widgets.reloadAll()
+        reloadWidgets(after: outcome)
         scheduleNextRefresh()
+    }
+
+    /// Only what the refill says changed. A reload is not free even though WidgetKit coalesces
+    /// it — each one re-runs a provider in the extension and spends from its daily budget — and
+    /// a refresh runs on every return to the foreground, most of which change nothing.
+    ///
+    /// The Quran kinds are left out of a schedule change because they read none of it, and
+    /// `QuranWidgetPublisher` reloads them by kind when what they do read changes. They are
+    /// reloaded on `.rebuilt`, which is where the language, the digits and the accent they are
+    /// drawn in can have moved.
+    private func reloadWidgets(after outcome: ReminderRefreshOutcome) {
+        switch outcome {
+        case .unchanged:
+            break
+        case .rescheduled:
+            for kind in PrayerWidgetKind.all {
+                widgets.reload(kind: kind)
+            }
+        case .rebuilt:
+            widgets.reloadAll()
+        }
     }
 }
