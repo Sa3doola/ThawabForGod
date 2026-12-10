@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import os
 import SQLite3
 import Testing
 @testable import ThawabForGod
@@ -168,6 +169,48 @@ struct QuranWidgetPublisherTests {
         let after = try #require(harness.snapshot())
         #expect(after.continueReading?.ayah == VerseReference(surah: 2, verse: 255))
         #expect(after.entries == before?.entries)
+    }
+
+    /// Settling on the place already published decodes nothing, writes nothing and reloads nothing,
+    /// however often it happens; the publisher reads the stored snapshot once, ever.
+    @Test func settlingOnThePublishedPlaceWritesAndReloadsNothing() async throws {
+        let harness = QuranWidgetHarness()
+        let place = VerseReference(surah: 2, verse: 255)
+        await harness.publish()
+        await harness.publisher.settle(at: place)
+        #expect(harness.snapshot()?.continueReading?.ayah == place)
+        let stored = harness.store.string(for: .quranWidgetSnapshot)
+        let writes = harness.snapshotStore.writes
+        harness.recorder.clear()
+
+        for _ in 0..<5 { await harness.publisher.settle(at: place) }
+        await harness.publish()
+
+        #expect(harness.snapshotStore.writes == writes)
+        #expect(harness.snapshotStore.reads == 1, "read once, then kept")
+        #expect(harness.recorder.calls.isEmpty)
+        #expect(harness.store.string(for: .quranWidgetSnapshot) == stored)
+    }
+
+    /// A new place is one write and one Continue Reading reload, and the daily list rides along
+    /// unchanged; settling there again costs nothing more.
+    @Test func settlingOnANewPlaceWritesOnceAndReloadsContinueReading() async throws {
+        let harness = QuranWidgetHarness()
+        await harness.publish()
+        let before = try #require(harness.snapshot())
+        let writes = harness.snapshotStore.writes
+        harness.recorder.clear()
+
+        let place = VerseReference(surah: 18, verse: 10)
+        await harness.publisher.settle(at: place)
+        await harness.publisher.settle(at: place)
+
+        #expect(harness.snapshotStore.writes == writes + 1)
+        #expect(harness.recorder.calls == [QuranWidgetKind.continueReading])
+        let after = try #require(harness.snapshot())
+        #expect(after.continueReading?.ayah == place)
+        #expect(after.entries == before.entries && after.entriesKey == before.entriesKey)
+        #expect(harness.snapshotStore.reads == 1)
     }
 
     /// The Hafs copy is made once per app version: the first publish installs it and reloads both
@@ -349,6 +392,33 @@ nonisolated enum QuranWidgetFixtures {
     }
 }
 
+/// The store as the publisher sees it: the harness's in-memory store, counting reads and writes of
+/// the snapshot key, so a test can tell "nothing changed" from "nothing was looked at".
+nonisolated final class QuranWidgetCountingStore: SettingsStore {
+    let base: InMemorySettingsStore
+    private let counts = OSAllocatedUnfairLock(initialState: (reads: 0, writes: 0))
+
+    init(base: InMemorySettingsStore) { self.base = base }
+
+    var reads: Int { counts.withLock { $0.reads } }
+    var writes: Int { counts.withLock { $0.writes } }
+
+    func string(for key: SettingsKey) -> String? {
+        if key == .quranWidgetSnapshot { counts.withLock { $0.reads += 1 } }
+        return base.string(for: key)
+    }
+
+    func set(_ value: String?, for key: SettingsKey) {
+        if key == .quranWidgetSnapshot { counts.withLock { $0.writes += 1 } }
+        base.set(value, for: key)
+    }
+
+    func bool(for key: SettingsKey) -> Bool? { base.bool(for: key) }
+    func set(_ value: Bool?, for key: SettingsKey) { base.set(value, for: key) }
+    func double(for key: SettingsKey) -> Double? { base.double(for: key) }
+    func set(_ value: Double?, for key: SettingsKey) { base.set(value, for: key) }
+}
+
 /// The publisher wired to fakes, over one database, with a clock the test controls.
 @MainActor
 final class QuranWidgetHarness {
@@ -357,6 +427,8 @@ final class QuranWidgetHarness {
 
     let repository: any QuranRepositoring
     let store: InMemorySettingsStore
+    /// `store`, as handed to the publisher.
+    let snapshotStore: QuranWidgetCountingStore
     let clock: QuranWidgetClock
     let settings: QuranReaderSettings
     let reader: QuranReaderViewModel
@@ -377,6 +449,7 @@ final class QuranWidgetHarness {
         // Every collaborator is a local first, so no stored property is read before it is set.
         let repository = repository ?? QuranTestData.repository(database)
         let store = InMemorySettingsStore()
+        let snapshotStore = QuranWidgetCountingStore(base: store)
         let clock = QuranWidgetClock(QuranWidgetHarness.start)
         let settings = QuranReaderSettings(settingsStore: store)
         let reader = QuranReaderViewModel(repository: repository, settings: settings)
@@ -387,6 +460,7 @@ final class QuranWidgetHarness {
 
         self.repository = repository
         self.store = store
+        self.snapshotStore = snapshotStore
         self.clock = clock
         self.settings = settings
         self.reader = reader
@@ -399,7 +473,7 @@ final class QuranWidgetHarness {
             settings: settings,
             reader: reader,
             userData: userData,
-            settingsStore: store,
+            settingsStore: snapshotStore,
             widgets: recorder,
             fonts: fonts,
             fontURLs: hafsURL.map { [$0] } ?? [],

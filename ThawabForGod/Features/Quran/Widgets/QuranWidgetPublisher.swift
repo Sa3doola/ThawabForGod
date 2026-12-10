@@ -30,6 +30,11 @@ final class QuranWidgetPublisher {
     private let appVersion: String
 
     private var tail: Task<Void, Never>?
+    /// The snapshot as this publisher last saved it, read from the store once. This is the only
+    /// writer of the key, so after the first read the store holds exactly this value, and a settled
+    /// position (about one per page turn) need not decode the 100–250 KB daily list to learn it.
+    private var published: QuranWidgetSnapshot?
+    private var hasReadPublished = false
     private var cachedSurahs: [Surah]?
     private var cachedAyahs: [Int: [Ayah]] = [:]
     private let style = MushafStyle.madaniV2
@@ -70,9 +75,12 @@ final class QuranWidgetPublisher {
 
     /// The reader stopped on `ayah`: updates the Continue Reading entry only.
     func positionDidSettle(_ ayah: VerseReference) {
-        Task { [self] in
-            await run { [self] in await publishPosition(ayah) }
-        }
+        Task { [self] in await settle(at: ayah) }
+    }
+
+    /// `positionDidSettle`, for a caller that waits for it.
+    func settle(at ayah: VerseReference) async {
+        await run { [self] in await publishPosition(ayah) }
     }
 
     /// Appends `operation` to the chain and waits for it.
@@ -89,7 +97,7 @@ final class QuranWidgetPublisher {
     // MARK: Publishing
 
     private func publishAll() async {
-        let old = QuranWidgetSnapshot.load(from: settingsStore)
+        let old = lastPublished()
         var snapshot = old ?? QuranWidgetSnapshot()
 
         if let ayah = userData.readingPosition?.ayah {
@@ -118,16 +126,28 @@ final class QuranWidgetPublisher {
     }
 
     private func publishPosition(_ ayah: VerseReference) async {
-        let old = QuranWidgetSnapshot.load(from: settingsStore)
+        let old = lastPublished()
+        let reading = await continueReading(at: ayah, keeping: old?.continueReading)
+        // Continue Reading is all a position can change: the same place writes and reloads nothing.
+        guard reading != old?.continueReading else { return }
         var snapshot = old ?? QuranWidgetSnapshot()
-        snapshot.continueReading = await continueReading(at: ayah, keeping: old?.continueReading)
+        snapshot.continueReading = reading
         commit(snapshot, old: old, fontInstalled: false)
+    }
+
+    private func lastPublished() -> QuranWidgetSnapshot? {
+        if !hasReadPublished {
+            published = QuranWidgetSnapshot.load(from: settingsStore)
+            hasReadPublished = true
+        }
+        return published
     }
 
     /// Saves only a changed snapshot, and reloads only the kinds whose input changed.
     private func commit(_ snapshot: QuranWidgetSnapshot, old: QuranWidgetSnapshot?, fontInstalled: Bool) {
         guard snapshot != old else { return }
         snapshot.save(to: settingsStore)
+        published = snapshot
         if fontInstalled || snapshot.continueReading != old?.continueReading {
             widgets.reload(kind: QuranWidgetKind.continueReading)
         }
@@ -165,8 +185,18 @@ final class QuranWidgetPublisher {
     /// than another ayah.
     private func entries(list: AyahOfTheDayList, translation: ContentPack?) async -> [QuranWidgetSnapshot.DailyAyah] {
         var result: [QuranWidgetSnapshot.DailyAyah] = []
+        // A translation is read a surah at a time, one query each, rather than one query per ayah:
+        // the list has a couple of hundred ayahs and returns to some surahs many times.
+        var translated: [Int: [VerseReference: TranslationText]] = [:]
         for (index, entry) in list.entries.enumerated() {
-            guard let daily = await dailyAyah(entry, index: index, translation: translation) else { continue }
+            var surahTranslation: [VerseReference: TranslationText] = [:]
+            if let translation {
+                if translated[entry.surah] == nil {
+                    translated[entry.surah] = (try? await translations.texts(surah: entry.surah, pack: translation.id)) ?? [:]
+                }
+                surahTranslation = translated[entry.surah] ?? [:]
+            }
+            guard let daily = await dailyAyah(entry, index: index, translation: translation, translated: surahTranslation) else { continue }
             result.append(daily)
         }
         return result
@@ -175,7 +205,8 @@ final class QuranWidgetPublisher {
     /// One entry as the widget shows it: `Ayah.text` of each ayah, unmodified, and the plain
     /// translation of each. `nil` if any ayah does not resolve.
     private func dailyAyah(
-        _ entry: AyahOfTheDayList.Entry, index: Int, translation: ContentPack?
+        _ entry: AyahOfTheDayList.Entry, index: Int, translation: ContentPack?,
+        translated: [VerseReference: TranslationText]
     ) async -> QuranWidgetSnapshot.DailyAyah? {
         let corpus = reader.corpus
         guard let surah = await surah(entry.surah, corpus: corpus) else { return nil }
@@ -186,16 +217,19 @@ final class QuranWidgetPublisher {
         return .init(
             index: index, first: entry.first, lastVerse: entry.last,
             surahNameArabic: surah.arabicName, surahNameEnglish: surah.englishName, texts: texts,
-            translation: await translationTexts(for: entry, pack: translation)
+            translation: translationTexts(for: entry, pack: translation, in: translated)
         )
     }
 
-    /// The translation of every ayah of the entry, or `nil` if there is no pack or any ayah is missing.
-    private func translationTexts(for entry: AyahOfTheDayList.Entry, pack: ContentPack?) async -> QuranWidgetSnapshot.Translation? {
+    /// The translation of every ayah of the entry, looked up in `surahTexts` (its whole surah's), or
+    /// `nil` if there is no pack or any ayah is missing.
+    private func translationTexts(
+        for entry: AyahOfTheDayList.Entry, pack: ContentPack?, in surahTexts: [VerseReference: TranslationText]
+    ) -> QuranWidgetSnapshot.Translation? {
         guard let pack else { return nil }
         var texts: [String] = []
         for reference in entry.verses {
-            guard let found = try? await translations.text(for: reference, packs: [pack.id]).first else { return nil }
+            guard let found = surahTexts[reference] else { return nil }
             texts.append(TranslationDocument(found).plainText)
         }
         return .init(

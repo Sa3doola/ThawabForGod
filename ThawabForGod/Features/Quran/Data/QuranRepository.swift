@@ -376,12 +376,19 @@ nonisolated struct QuranRepository: QuranRepositoring {
     }
 
     /// Page where each ayah of a surah starts, by ayah number.
+    ///
+    /// The same join as `startPages`, with its order pinned by `CROSS JOIN`. Left to choose, SQLite
+    /// starts from the surah's ayahs (the `surah = ?` index looks selective) and then scans all
+    /// ~9,000 of the style's lines once per ayah, because no index covers `first_word`/`last_word`:
+    /// 320 ms for Al-Baqarah, seconds for the widget's list, all of it on the corpus's one queue.
+    /// Walking the lines once and reaching each line's words by rowid range is ~2 ms for any surah.
     private static func ayahStartPages(_ db: Database, style: String, surah: Int) throws -> [Int: Int] {
         var pages: [Int: Int] = [:]
         for row in try Row.fetchAll(db, sql: """
-            SELECT a.ayah, min(l.page) FROM ayah a JOIN word w ON w.ayah_id = a.id AND w.position = 1
-            JOIN mushaf_line l ON l.style = ? AND w.id BETWEEN l.first_word AND l.last_word
-            WHERE a.surah = ? GROUP BY a.ayah
+            SELECT a.ayah, min(l.page) FROM mushaf_line l CROSS JOIN word w CROSS JOIN ayah a
+            WHERE l.style = ? AND w.id BETWEEN l.first_word AND l.last_word AND w.position = 1
+              AND a.id = w.ayah_id AND a.surah = ?
+            GROUP BY a.ayah
             """, arguments: [style, surah]) {
             pages[row[0]] = row[1]
         }

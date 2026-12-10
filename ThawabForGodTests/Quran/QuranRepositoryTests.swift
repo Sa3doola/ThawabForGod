@@ -84,6 +84,17 @@ struct QuranRepositoryTests {
         #expect(kahf.first?.page == 293 && kahf.last?.page == 304)
     }
 
+    /// `ayahs(surah:)` finds each ayah's page with its own query; it must land where the whole
+    /// corpus, laid out line by line, says that ayah starts — for every ayah of every surah.
+    @Test(.enabled(if: QuranTestData.hasFullData, QuranTestData.fullDataReason))
+    func surahAyahPagesMatchTheCorpusLayout() async throws {
+        let corpus = try await repository.loadCorpus(style: .madaniV2)
+        for surah in 1...114 {
+            let ayahs = try await repository.ayahs(surah: surah, style: .madaniV2)
+            #expect(ayahs.map(\.page) == corpus.ayahs(inSurah: surah).map(\.page), "surah \(surah)")
+        }
+    }
+
     @Test(.enabled(if: QuranTestData.hasFullData, QuranTestData.fullDataReason))
     func pageNumberForAyah() async throws {
         #expect(try await repository.pageNumber(for: VerseReference(surah: 2, verse: 255), style: .madaniV2) == 42)

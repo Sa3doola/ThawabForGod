@@ -32,7 +32,7 @@ nonisolated struct TranslationDocument: Equatable, Sendable {
         var pieces: [Piece] = []
         var number = 0
         var rest = Substring(text)
-        while let token = rest.firstMatch(of: /\[\[fn:([^\]]+)\]\]/) {
+        while let token = rest.firstMatch(of: Self.footnoteToken) {
             pieces += Self.italics(rest[..<token.range.lowerBound])
             let id = String(token.1)
             if let note = footnotes[id], !note.isEmpty {
@@ -53,6 +53,10 @@ nonisolated struct TranslationDocument: Equatable, Sendable {
     // is not marked `Sendable`; that is the whole reason for the annotation. (A literal regex would
     // end in `*/`, which reads as a comment end, hence the string form.)
     nonisolated(unsafe) private static let italic = try! Regex(#"\*([^*]+)\*"#, as: (Substring, Substring).self)
+
+    /// A `[[fn:ID]]` token. Static for the same reason as `italic`, and because a literal inside the
+    /// loop is a new `Regex` built and compiled on every pass.
+    nonisolated(unsafe) private static let footnoteToken = /\[\[fn:([^\]]+)\]\]/
 
     private static func italics(_ text: Substring) -> [Piece] {
         var pieces: [Piece] = []
