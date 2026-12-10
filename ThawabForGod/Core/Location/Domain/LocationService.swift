@@ -49,6 +49,10 @@ protocol LocationService: AnyObject {
     func requestWhenInUseAuthorization() async -> LocationAuthorization
 
     /// A single reading of the device's position.
+    ///
+    /// Not necessarily a new one: the app's implementation shares one reading between callers
+    /// who ask at once, and answers from a fix a few minutes old rather than asking again. A
+    /// cancelled caller gets `CancellationError` without disturbing anybody else's wait.
     func currentCoordinates() async throws -> Coordinates
 }
 
