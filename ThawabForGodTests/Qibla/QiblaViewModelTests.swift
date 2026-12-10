@@ -96,6 +96,67 @@ struct QiblaViewModelTests {
         #expect(QiblaViewModel.normalized(input) == expected)
     }
 
+    // MARK: Drawn angles
+
+    /// The seam `rotationEffect` animates the long way round: crossing it is the two-degree step
+    /// it is, in both directions.
+    @Test func unwrappingCrossesTheSeamTheShortWay() {
+        #expect(QiblaViewModel.unwrapped(1, from: 359) == 361)
+        #expect(QiblaViewModel.unwrapped(359, from: 1) == -1)
+        #expect(QiblaViewModel.unwrapped(90, from: 0) == 90)
+        #expect(QiblaViewModel.unwrapped(0, from: 720) == 720)
+    }
+
+    /// A drawn angle that has wandered off `0..<360` after a few turns still steps by the
+    /// shortest way to the next reading.
+    @Test func unwrappingFromAWanderedAngleStillStepsShort() {
+        #expect(QiblaViewModel.unwrapped(5, from: 1_079) == 1_085)
+        #expect(QiblaViewModel.unwrapped(355, from: -725) == -725)
+        #expect(QiblaViewModel.unwrapped(350, from: -365) == -370)
+    }
+
+    /// Facing the Kaaba with a hand trembling across north is the case this exists for: the
+    /// needle sits at the seam, and each sample must move it by the tremble, not by a turn.
+    @Test func aHandTremblingAcrossTheQiblaMovesTheNeedleByDegrees() {
+        let (viewModel, _) = makeViewModel(bearing: 100, coordinates: london)
+        // Facing the Kaaba first: the turn that got the hand there is a real turn, not a tremble.
+        viewModel.apply(.stub(100))
+
+        var previous = viewModel.needleAngle
+        for heading in [98.0, 99, 100, 101, 102, 101, 99, 98, 101] {
+            viewModel.apply(.stub(heading))
+
+            #expect(abs(viewModel.needleAngle - previous) <= 3)
+            #expect(isSameDirection(viewModel.needleAngle, viewModel.needleRotation))
+            previous = viewModel.needleAngle
+        }
+    }
+
+    /// Three full turns on the spot, a sample every seven degrees: every step of the dial and
+    /// the needle is seven degrees, and both keep pointing where the folded values say.
+    @Test func turningOnTheSpotKeepsEveryStepSmall() {
+        let (viewModel, _) = makeViewModel(bearing: 100, coordinates: london)
+
+        var dial = viewModel.dialAngle
+        var needle = viewModel.needleAngle
+        for step in 1...(3 * 360 / 7) {
+            let heading = QiblaViewModel.normalized(Double(step) * 7)
+            viewModel.apply(.stub(heading))
+
+            #expect(abs(abs(viewModel.dialAngle - dial) - 7) < 1e-9)
+            #expect(abs(abs(viewModel.needleAngle - needle) - 7) < 1e-9)
+            #expect(isSameDirection(viewModel.dialAngle, -heading))
+            #expect(isSameDirection(viewModel.needleAngle, viewModel.needleRotation))
+            dial = viewModel.dialAngle
+            needle = viewModel.needleAngle
+        }
+    }
+
+    private func isSameDirection(_ a: Double, _ b: Double) -> Bool {
+        let difference = QiblaViewModel.normalized(a - b)
+        return min(difference, 360 - difference) < 1e-9
+    }
+
     // MARK: Position
 
     @Test func aSeededPositionGivesABearingBeforeAnythingHasStarted() {

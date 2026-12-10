@@ -143,8 +143,8 @@ final class TasbihViewModel {
 
         tips.counted()
 
-        // Home's chip. Debounced by the recorder, which is why this can sit on the tap path at
-        // all — a hundred-count dhikr is one write, not a hundred.
+        // Home's chip. Throttled by the recorder, which is why this can sit on the tap path at
+        // all — a hundred-count dhikr is a write every few seconds, not one per tap.
         if let dhikr {
             activity?.record(
                 .tasbih(
