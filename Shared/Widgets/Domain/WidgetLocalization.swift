@@ -19,8 +19,17 @@ import Foundation
 nonisolated struct WidgetLocalization: Sendable {
 
     private let style: NextPrayerSnapshot.Style
-    private let times = LocaleTimeFormattingService()
-    private let numbers = LocaleNumberFormattingService()
+
+    /// One of each per process, not per value. The widget views make a `WidgetLocalization` from
+    /// a computed property, which is to say once per row, marker and label — a medium widget
+    /// makes dozens in one render. Owning the services would rebuild their formatters every
+    /// time; sharing them means each formatter is built once, by whichever view needs it first.
+    /// Both are `Sendable` and safe to format from concurrently — see their invariants.
+    private static let times = LocaleTimeFormattingService()
+    private static let numbers = LocaleNumberFormattingService()
+
+    private var times: LocaleTimeFormattingService { Self.times }
+    private var numbers: LocaleNumberFormattingService { Self.numbers }
 
     init(_ style: NextPrayerSnapshot.Style) {
         self.style = style
