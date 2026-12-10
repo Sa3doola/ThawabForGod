@@ -13,6 +13,8 @@ struct MushafPageView: View {
     let basmala: String
     let surahs: [Surah]
     let services: MushafRenderServices
+    /// The selection, when it is on this page; `nil` otherwise (`MushafPage.selection(_:)`), so a
+    /// tap leaves the inputs of every other page unchanged.
     let selectedAyah: VerseReference?
     /// The reader's marks on this page's ayahs. When one is bookmarked a small ribbon hangs from
     /// the top outer corner.

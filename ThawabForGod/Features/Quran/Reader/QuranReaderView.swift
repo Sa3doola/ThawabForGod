@@ -18,8 +18,8 @@ struct QuranReaderView: View {
     let viewModel: QuranReaderViewModel
     let coordinator: QuranCoordinator
     let panel: AyahPanelViewModel
-    /// The reader's bookmarks, notes and highlights. Only `userData.marks` is built here, which
-    /// reads nothing; the leaves that draw a mark read it.
+    /// The reader's bookmarks, notes and highlights. Only `userData.marks` is read here, which
+    /// observes nothing (the store builds it once); the leaves that draw a mark read it.
     let userData: QuranUserDataStore
     let translations: SeparatedTranslationsModel
     let surahInfo: SurahInfoViewModel

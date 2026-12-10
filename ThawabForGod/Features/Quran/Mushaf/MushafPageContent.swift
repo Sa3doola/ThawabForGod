@@ -21,6 +21,7 @@ struct MushafPageContent: View {
     let basmala: String
     let surahs: [Surah]
     let services: MushafRenderServices
+    /// The selection, when it is on this page; `nil` otherwise.
     let selectedAyah: VerseReference?
     /// The reader's marks on this page's ayahs.
     var marks: QuranAyahMarkSnapshot = .empty
@@ -176,10 +177,12 @@ struct MushafPageContent: View {
                 renderer: renderer,
                 fontSize: metrics.fontSize,
                 isCentered: metrics.centeredLines.contains(line.number),
-                selectedAyah: selectedAyah,
-                highlights: marks.highlights,
+                // Only this line's share, so the lines a tap did not touch compare equal.
+                selectedAyah: line.selection(selectedAyah),
+                highlights: line.highlights(in: marks.highlights),
                 onSelect: onSelect
             )
+            .equatable()
         }
     }
 }

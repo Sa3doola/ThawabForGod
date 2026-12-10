@@ -10,7 +10,13 @@ import SwiftUI
 ///
 /// The translations sit **beside the Arabic, not inside its tap target**, so a footnote number takes
 /// its own tap rather than opening the panel.
-struct SeparatedAyahRow: View {
+///
+/// **Equatable, and drawn through `.equatable()`.** A body here builds the ayah's attributed
+/// paragraph and its VoiceOver text, and the list builds dozens of rows, so a row is redrawn only
+/// when what it shows changed. `onSelect` is left out of the comparison: a closure has no equality,
+/// and the reader's forwards to the same coordinator, so a row kept with an earlier one still
+/// selects the same way. Its marks change through observation, which `.equatable()` does not block.
+struct SeparatedAyahRow: View, Equatable {
     let ayah: Ayah
     let surahName: String
     let textSize: Double
@@ -18,7 +24,13 @@ struct SeparatedAyahRow: View {
     let isSelected: Bool
     /// The reader's marks; the row builds its own snapshot in `body` so the store is observed here.
     var marks: QuranAyahMarks = .none
-    let onTap: () -> Void
+    /// Called with this row's ayah. Taken whole rather than as a per-row closure built by the list.
+    let onSelect: (VerseReference) -> Void
+
+    static func == (lhs: SeparatedAyahRow, rhs: SeparatedAyahRow) -> Bool {
+        lhs.ayah == rhs.ayah && lhs.surahName == rhs.surahName && lhs.textSize == rhs.textSize
+            && lhs.translations == rhs.translations && lhs.isSelected == rhs.isSelected && lhs.marks == rhs.marks
+    }
 
     @Environment(LocalizationManager.self) private var l10n
     @Environment(\.readingPalette) private var palette
@@ -47,7 +59,7 @@ struct SeparatedAyahRow: View {
                     markIndicators(snapshot)
                 }
                 .contentShape(.rect)
-                .onTapGesture(perform: onTap)
+                .onTapGesture(perform: select)
             ForEach(translations) { item in
                 TranslationTextView(item: item, fontSize: max(14, textSize * 0.6) * typeScale)
                     .padding(.horizontal, 8)
@@ -62,9 +74,11 @@ struct SeparatedAyahRow: View {
         .accessibilityLabel(Text(l10n.string(.quranSurahAyah, surahName, l10n.string(ayah.id.verse, grouped: false))))
         .accessibilityValue(Text(verbatim: ([ayah.text] + translations.map(\.document.plainText)).joined(separator: "\n")))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default, onTap)
+        .accessibilityAction(.default, select)
         .ayahMarksAccessibility(snapshot, ayah: ayah.id)
     }
+
+    private func select() { onSelect(ayah.id) }
 
     /// Note and bookmark icons at the row's outer top corner. Decorative: VoiceOver reads the marks
     /// as custom content instead.
